@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, setStoredToken } from './api';
+import { BulkUploadView } from './components/BulkUploadView';
 import { DailyAttendanceView } from './components/DailyAttendanceView';
 import { DashboardView } from './components/DashboardView';
 import { DevoteesView } from './components/DevoteesView';
@@ -7,7 +8,7 @@ import { HistoryView } from './components/HistoryView';
 import { LoginModal, SignInForm } from './components/LoginModal';
 import { AuthStatus, DashboardPayload, Devotee } from './types';
 
-type Tab = 'dashboard' | 'mark' | 'history' | 'devotees';
+type Tab = 'dashboard' | 'mark' | 'upload' | 'history' | 'devotees';
 type ThemeMode = 'system' | 'light' | 'dark';
 
 export function App() {
@@ -158,6 +159,12 @@ export function App() {
           Mark Daily Attendance
         </button>
         <button
+          className={tab === 'upload' ? 'active' : ''}
+          onClick={() => setTab('upload')}
+        >
+          Bulk Excel Upload
+        </button>
+        <button
           className={tab === 'history' ? 'active' : ''}
           onClick={() => setTab('history')}
         >
@@ -202,6 +209,18 @@ export function App() {
           selectedDate={selectedDate}
           onChangeDate={setSelectedDate}
           onSaved={loadDashboard}
+          onRequireLogin={() => setShowLogin(true)}
+          notify={notify}
+        />
+      )}
+
+      {tab === 'upload' && !needsSignIn && (
+        <BulkUploadView
+          onImported={() => {
+            loadDashboard();
+            loadDevotees();
+          }}
+          onOpenDashboard={() => setTab('dashboard')}
           onRequireLogin={() => setShowLogin(true)}
           notify={notify}
         />

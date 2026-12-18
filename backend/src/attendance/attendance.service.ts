@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -16,6 +16,10 @@ import {
 } from '../schemas/historical-week.schema';
 import { SaveDailyAttendanceDto } from './attendance.dto';
 import { averageNumbers, buildDashboardPayload } from './dashboard.helper';
+import {
+  normalizeName,
+  parseAttendanceWorkbook,
+} from './excel-import.helper';
 
 @Injectable()
 export class AttendanceService {
@@ -222,5 +226,170 @@ export class AttendanceService {
       dailyRecords,
       historicalWeeks,
     });
+  }
+
+  async importExcel(params: {
+    buffer: Buffer;
+    month?: string;
+    sheetName?: string;
+    dryRun?: boolean;
+    createMissingDevotees?: boolean;
+    replaceMonth?: boolean;
+    username?: string;
+  }) {
+    if (!params.buffer || params.buffer.length === 0) {
+      throw new BadRequestException('Uploaded Excel file is empty.');
+    }
+
+    let parsed;
+    try {
+      parsed = parseAttendanceWorkbook(params.buffer, {
+        sheetName: params.sheetName?.trim() || undefined,
+        month: params.month?.trim() || undefined,
+      });
+    } catch (err: any) {
+      throw new BadRequestException(
+        err?.message || 'Could not parse the uploaded Excel file.',
+      );
+    }
+
+    const existingDevotees = await this.devoteeModel
+      .find()
+      .sort({ serialNumber: 1, name: 1 })
+      .lean();
+
+    const devoteeByNorm = new Map<string, any>(
+      existingDevotees.map((d) => [normalizeName(d.name), d]),
+    );
+    let maxSerial = existingDevotees.reduce(
+      (max, d) => Math.max(max, d.serialNumber ?? 0),
+      0,
+    );
+
+    const unmatchedNames: string[] = [];
+    let matchedDevoteesCount = 0;
+
+    const devoteePreviews = parsed.devotees.map((dev) => {
+      const matched = devoteeByNorm.get(dev.normalizedName);
+      if (matched) {
+        matchedDevoteesCount += 1;
+      } else {
+        unmatchedNames.push(dev.name);
+      }
+
+      return {
+        serialNumber: matched?.serialNumber ?? dev.serialNumber ?? null,
+        name: dev.name,
+        matched: Boolean(matched),
+        devoteeId: matched ? String(matched._id) : null,
+        markedDaysCount: dev.markedDaysCount,
+        programAvgs: dev.programAvgs,
+        overallAvg: dev.overallAvg,
+      };
+    });
+
+    const willInclude = (devName: string) =>
+      devoteeByNorm.has(normalizeName(devName)) ||
+      Boolean(params.createMissingDevotees);
+
+    const totalDailyRecords = parsed.devotees.reduce(
+      (sum, dev) => (willInclude(dev.name) ? sum + dev.days.size : sum),
+      0,
+    );
+
+    if (params.dryRun) {
+      return {
+        dryRun: true,
+        sheetName: parsed.sheetName,
+        availableSheets: parsed.availableSheets,
+        month: parsed.month,
+        daysInMonth: parsed.daysInMonth,
+        daysDetected: parsed.dayColumns.length,
+        totalDevoteesInSheet: parsed.devotees.length,
+        matchedDevoteesCount,
+        unmatchedNames,
+        totalDailyRecords,
+        warnings: parsed.warnings,
+        devoteePreviews,
+        devoteesCreated: 0,
+        dailyRecordsProcessed: 0,
+        dailyUpserted: 0,
+        deletedExistingCount: 0,
+      };
+    }
+
+    let devoteesCreated = 0;
+    if (params.createMissingDevotees && unmatchedNames.length > 0) {
+      for (const dev of parsed.devotees) {
+        if (devoteeByNorm.has(dev.normalizedName)) continue;
+        maxSerial += 1;
+        const created = await this.devoteeModel.create({
+          name: dev.name,
+          serialNumber: maxSerial,
+          isActive: true,
+          notes: `Added via Excel import (${parsed.month})`,
+        });
+        devoteeByNorm.set(dev.normalizedName, created.toObject());
+        devoteesCreated += 1;
+      }
+    }
+
+    let deletedExistingCount = 0;
+    if (params.replaceMonth) {
+      const delRes = await this.dailyModel.deleteMany({
+        date: { $regex: `^${parsed.month}-` },
+      });
+      deletedExistingCount = delRes.deletedCount ?? 0;
+    }
+
+    const ops: any[] = [];
+    for (const dev of parsed.devotees) {
+      const targetDev = devoteeByNorm.get(dev.normalizedName);
+      if (!targetDev) continue;
+
+      for (const [day, programs] of dev.days.entries()) {
+        const date = `${parsed.month}-${String(day).padStart(2, '0')}`;
+        ops.push({
+          updateOne: {
+            filter: { date, devoteeId: targetDev._id },
+            update: {
+              $set: {
+                programs,
+                remarks: '',
+                markedBy: params.username || 'excel-import',
+              },
+            },
+            upsert: true,
+          },
+        });
+      }
+    }
+
+    let dailyUpserted = 0;
+    const chunkSize = 1000;
+    for (let i = 0; i < ops.length; i += chunkSize) {
+      const chunk = ops.slice(i, i + chunkSize);
+      const res = await this.dailyModel.bulkWrite(chunk, { ordered: false });
+      dailyUpserted += res.upsertedCount + res.modifiedCount;
+    }
+
+    return {
+      dryRun: false,
+      sheetName: parsed.sheetName,
+      availableSheets: parsed.availableSheets,
+      month: parsed.month,
+      daysInMonth: parsed.daysInMonth,
+      daysDetected: parsed.dayColumns.length,
+      totalDevoteesInSheet: parsed.devotees.length,
+      matchedDevoteesCount,
+      unmatchedNames,
+      totalDailyRecords: ops.length,
+      warnings: parsed.warnings,
+      devoteePreviews,
+      devoteesCreated,
+      dailyRecordsProcessed: ops.length,
+      dailyUpserted,
+      deletedExistingCount,
+    };
   }
 }

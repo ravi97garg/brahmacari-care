@@ -1,12 +1,17 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
+  Post,
   Put,
   Query,
   Req,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt.guard';
 import { SaveDailyAttendanceDto } from './attendance.dto';
 import { AttendanceService } from './attendance.service';
@@ -64,5 +69,36 @@ export class AttendanceController {
     @Query('devoteeId') devoteeId?: string,
   ) {
     return this.attendanceService.getDailyRange({ from, to, devoteeId });
+  }
+
+  @Post('import-excel')
+  @UseGuards(OptionalJwtAuthGuard)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
+  importExcel(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('month') month?: string,
+    @Body('sheetName') sheetName?: string,
+    @Body('dryRun') dryRun?: string,
+    @Body('createMissingDevotees') createMissingDevotees?: string,
+    @Body('replaceMonth') replaceMonth?: string,
+    @Req() req?: any,
+  ) {
+    if (!file) {
+      throw new BadRequestException('Please attach an Excel file (.xlsx or .xls).');
+    }
+
+    return this.attendanceService.importExcel({
+      buffer: file.buffer,
+      month,
+      sheetName,
+      dryRun: dryRun === 'true',
+      createMissingDevotees: createMissingDevotees === 'true',
+      replaceMonth: replaceMonth === 'true',
+      username: req?.user?.username ?? 'excel-import',
+    });
   }
 }

@@ -4,6 +4,7 @@ import {
   DailySheetResponse,
   DashboardPayload,
   Devotee,
+  ExcelImportResult,
   ProgramStatuses,
 } from './types';
 
@@ -30,8 +31,9 @@ async function request<T>(
   options: RequestInit = {},
 ): Promise<T> {
   const token = getStoredToken();
+  const isFormData = options.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> | undefined),
   };
   if (token) {
@@ -149,4 +151,33 @@ export const api = {
     request<{ deleted: boolean }>(`/devotees/${id}`, {
       method: 'DELETE',
     }),
+
+  importExcel: (
+    file: File,
+    options?: {
+      month?: string;
+      sheetName?: string;
+      dryRun?: boolean;
+      createMissingDevotees?: boolean;
+      replaceMonth?: boolean;
+    },
+  ) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (options?.month) form.append('month', options.month);
+    if (options?.sheetName) form.append('sheetName', options.sheetName);
+    if (options?.dryRun !== undefined) {
+      form.append('dryRun', String(options.dryRun));
+    }
+    if (options?.createMissingDevotees !== undefined) {
+      form.append('createMissingDevotees', String(options.createMissingDevotees));
+    }
+    if (options?.replaceMonth !== undefined) {
+      form.append('replaceMonth', String(options.replaceMonth));
+    }
+    return request<ExcelImportResult>('/attendance/import-excel', {
+      method: 'POST',
+      body: form,
+    });
+  },
 };

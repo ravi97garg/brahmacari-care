@@ -9,10 +9,10 @@ Daily attendance is marked per devotee across 4 morning programs (`Mangala Arti`
 - **`A` (Absent)** → **0%**
 - **Unmarked (`null`)** → Excluded from averages (not counted as zero)
 
-Daily entries automatically roll up into calendar weeks (`Mon–Sun` per month) and monthly averages on the Dashboard. Daily attendance from **April 2026 through November 2026** (imported from `Attendance.xlsx`) is stored in `backend/src/seed/apr-jun-2026.ts`, `backend/src/seed/jul-oct-2026.ts`, and `backend/src/seed/nov-2026.ts`, and seeded automatically on startup when the database is empty or missing November 2026 (configurable via `AUTO_SEED`). **December 2026** onwards is left blank so it can be marked directly on the website.
+Daily entries automatically roll up into calendar weeks (`Mon–Sun` per month) and monthly averages on the Dashboard. Historical attendance (April–November 2026) is stored in MongoDB, and new months can be marked directly on the website or imported in bulk via **Bulk Excel Upload**.
 
 - **Public access**: The Morning Report **Dashboard** tab is open without signing in.
-- **Protected access**: **Mark Daily Attendance**, **Daily Log**, and **Devotees** management require Admin sign-in when `AUTH_REQUIRED=true`.
+- **Protected access**: **Mark Daily Attendance**, **Bulk Excel Upload**, **Daily Log**, and **Devotees** management require Admin sign-in when `AUTH_REQUIRED=true`.
 
 ---
 
@@ -28,7 +28,6 @@ Copy `backend/.env.example` to `backend/.env` and configure:
 | `ADMIN_PASSWORD` | Admin password (plain text or bcrypt hash) | `harekrishna` |
 | `JWT_SECRET` | Secret used to sign login tokens | `long-random-hex-string` |
 | `PORT` | Backend API port | `3000` |
-| `AUTO_SEED` | Seed the 40 devotees & Apr–Nov 2026 daily attendance if DB is empty | `true` |
 
 ---
 
@@ -66,9 +65,7 @@ npm run start:prod
 - `GET /api/attendance/dashboard` — Dynamic weekly, monthly, program, and overall metrics
 - `GET /api/attendance/daily?date=YYYY-MM-DD` — Daily roll-call sheet for a date
 - `PUT /api/attendance/daily` — Bulk save daily `P` / `L` / `A` entries (protected when `AUTH_REQUIRED=true`)
+- `POST /api/attendance/import-excel` — Preview (`dryRun=true`) or bulk import a monthly Excel sheet (protected when `AUTH_REQUIRED=true`)
 - `GET /api/attendance/daily/dates?month=YYYY-MM` — List dates with saved attendance
 - `GET /api/attendance/daily/range?from=...&to=...&devoteeId=...` — Query daily attendance log
 - `GET/POST/PATCH/DELETE /api/devotees` — Manage devotee roster
-- `POST /api/seed/apr-oct-2026` — Re-seed April–October 2026 daily records (protected when `AUTH_REQUIRED=true`)
-- `POST /api/seed/nov-2026` — Re-seed November 2026 daily records (protected when `AUTH_REQUIRED=true`)
-- `POST /api/seed/apr-nov-2026` — Re-seed April–November 2026 daily records (protected when `AUTH_REQUIRED=true`)

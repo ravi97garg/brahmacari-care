@@ -98,3 +98,32 @@ export interface AuthStatus {
   authenticated: boolean;
   username?: string;
 }
+
+export interface ExcelImportDevoteePreview {
+  serialNumber: number | null;
+  name: string;
+  matched: boolean;
+  devoteeId: string | null;
+  markedDaysCount: number;
+  programAvgs: (number | null)[];
+  overallAvg: number | null;
+}
+
+export interface ExcelImportResult {
+  dryRun: boolean;
+  sheetName: string;
+  availableSheets: string[];
+  month: string;
+  daysInMonth: number;
+  daysDetected: number;
+  totalDevoteesInSheet: number;
+  matchedDevoteesCount: number;
+  unmatchedNames: string[];
+  totalDailyRecords: number;
+  warnings: string[];
+  devoteePreviews: ExcelImportDevoteePreview[];
+  devoteesCreated: number;
+  dailyRecordsProcessed: number;
+  dailyUpserted: number;
+  deletedExistingCount: number;
+}
