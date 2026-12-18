@@ -257,10 +257,13 @@ export function PersonMonthlyView({
             {filteredDevotees.length === 0 ? (
               <option value="">No devotees match &ldquo;{search}&rdquo;</option>
             ) : (
-              filteredDevotees.map((d) => (
+              filteredDevotees.map((d, idx) => (
                 <option key={d._id} value={d._id}>
-                  #{d.serialNumber} · {d.name}
-                  {d.isActive ? '' : ' (Inactive)'}
+                  #{idx + 1} · {d.name}
+                  {d.recentScore != null
+                    ? ` (${d.recentScore}% · ${d.recentDays ?? 0}d)`
+                    : ''}
+                  {d.isActive ? '' : ' [Inactive]'}
                 </option>
               ))
             )}

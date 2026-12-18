@@ -147,19 +147,37 @@ export function DevoteesView({
           <table className="att-table">
             <thead>
               <tr>
-                <th>S.N.</th>
+                <th>#</th>
                 <th>Name</th>
+                <th>Last 1m</th>
                 <th>Status</th>
                 <th>Notes</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {filteredDevotees.map((d) => (
+              {filteredDevotees.map((d, idx) => (
                 <tr key={d._id}>
-                  <td>{d.serialNumber}</td>
+                  <td>{idx + 1}</td>
                   <td>
                     <strong>{d.name}</strong>
+                  </td>
+                  <td>
+                    {d.recentScore != null ? (
+                      <span
+                        className={`badge ${
+                          d.recentScore >= 90
+                            ? 'badge-good'
+                            : d.recentScore >= 75
+                              ? 'badge-mid'
+                              : 'badge-low'
+                        }`}
+                      >
+                        {d.recentScore}% ({d.recentDays ?? 0}d)
+                      </span>
+                    ) : (
+                      <span className="badge badge-muted">–</span>
+                    )}
                   </td>
                   <td>
                     <span

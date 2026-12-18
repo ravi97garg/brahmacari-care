@@ -416,7 +416,7 @@ export function DailyAttendanceView({
                 </tr>
               </thead>
               <tbody>
-                {filteredRows.map((row) => {
+                {filteredRows.map((row, idx) => {
                   const score = computeRowScore(row);
                   const badgeCls =
                     score == null
@@ -429,9 +429,17 @@ export function DailyAttendanceView({
 
                   return (
                     <tr key={row.devoteeId}>
-                      <td>{row.serialNumber}</td>
+                      <td>{idx + 1}</td>
                       <td>
                         <strong>{row.name}</strong>
+                        {row.recentScore != null && (
+                          <span
+                            className="note"
+                            style={{ marginLeft: 6, fontSize: 11 }}
+                          >
+                            ({row.recentScore}% · {row.recentDays ?? 0}d)
+                          </span>
+                        )}
                         {!row.isActive && (
                           <span className="badge badge-muted" style={{ marginLeft: 6 }}>
                             Inactive

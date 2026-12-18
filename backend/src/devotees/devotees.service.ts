@@ -5,6 +5,14 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import {
+  fetchRecentMonthWindow,
+  sortDevoteesByRecentScore,
+} from '../common/recent-score.helper';
+import {
+  DailyAttendance,
+  DailyAttendanceDocument,
+} from '../schemas/daily-attendance.schema';
 import { Devotee, DevoteeDocument } from '../schemas/devotee.schema';
 import { CreateDevoteeDto, UpdateDevoteeDto } from './devotee.dto';
 
@@ -13,14 +21,17 @@ export class DevoteesService {
   constructor(
     @InjectModel(Devotee.name)
     private readonly devoteeModel: Model<DevoteeDocument>,
+    @InjectModel(DailyAttendance.name)
+    private readonly dailyModel: Model<DailyAttendanceDocument>,
   ) {}
 
   async findAll(activeOnly = false) {
     const filter = activeOnly ? { isActive: true } : {};
-    return this.devoteeModel
-      .find(filter)
-      .sort({ serialNumber: 1, name: 1 })
-      .lean();
+    const [devotees, recentWindow] = await Promise.all([
+      this.devoteeModel.find(filter).sort({ name: 1 }).lean(),
+      fetchRecentMonthWindow(this.dailyModel),
+    ]);
+    return sortDevoteesByRecentScore(devotees, recentWindow.records);
   }
 
   async create(dto: CreateDevoteeDto) {

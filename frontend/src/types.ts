@@ -16,6 +16,8 @@ export interface Devotee {
   serialNumber: number;
   isActive: boolean;
   notes?: string;
+  recentScore?: number | null;
+  recentDays?: number;
 }
 
 export interface DailyAttendanceRow {
@@ -23,6 +25,8 @@ export interface DailyAttendanceRow {
   name: string;
   serialNumber: number;
   isActive: boolean;
+  recentScore?: number | null;
+  recentDays?: number;
   programs: ProgramStatuses;
   dayScore: number | null;
   remarks: string;

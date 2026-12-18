@@ -6,6 +6,10 @@ import {
   statusToScore,
 } from '../common/attendance.constants';
 import {
+  fetchRecentMonthWindow,
+  sortDevoteesByRecentScore,
+} from '../common/recent-score.helper';
+import {
   DailyAttendance,
   DailyAttendanceDocument,
 } from '../schemas/daily-attendance.schema';
@@ -39,16 +43,22 @@ export class AttendanceService {
 
   async getDailySheet(date: string, includeInactive = false) {
     const devFilter = includeInactive ? {} : { isActive: true };
-    const [devotees, records] = await Promise.all([
-      this.devoteeModel.find(devFilter).sort({ serialNumber: 1, name: 1 }).lean(),
+    const [devotees, records, recentWindow] = await Promise.all([
+      this.devoteeModel.find(devFilter).sort({ name: 1 }).lean(),
       this.dailyModel.find({ date }).lean(),
+      fetchRecentMonthWindow(this.dailyModel),
     ]);
+
+    const sortedDevotees = sortDevoteesByRecentScore(
+      devotees,
+      recentWindow.records,
+    );
 
     const recordMap = new Map(
       records.map((r) => [String(r.devoteeId), r]),
     );
 
-    const rows = devotees.map((d) => {
+    const rows = sortedDevotees.map((d) => {
       const rec = recordMap.get(String(d._id));
       const programs = {
         mangalaArti: rec?.programs?.mangalaArti ?? null,
@@ -62,6 +72,8 @@ export class AttendanceService {
         name: d.name,
         serialNumber: d.serialNumber,
         isActive: d.isActive,
+        recentScore: d.recentScore,
+        recentDays: d.recentDays,
         programs,
         dayScore: averageNumbers(dayScores),
         remarks: rec?.remarks ?? '',
@@ -343,7 +355,11 @@ export class AttendanceService {
     }
 
     const [devotees, dailyRecords, historicalWeeks] = await Promise.all([
-      this.devoteeModel.find().sort({ serialNumber: 1, name: 1 }).lean(),
+      this.devoteeModel
+        .find()
+        .collation({ locale: 'en', strength: 2 })
+        .sort({ name: 1, serialNumber: 1 })
+        .lean(),
       this.dailyModel.find(dailyFilter).lean(),
       includeHistorical
         ? this.historicalModel.find(histFilter).lean()
