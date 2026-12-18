@@ -141,6 +141,12 @@ function parseCellStatus(
   if (upper === 'A' || upper === 'ABSENT' || upper === '0' || upper === '0%') {
     return { status: 'A' };
   }
+  if (upper === 'O' || upper === 'OUT' || upper === 'OUT OF TEMPLE' || upper === 'LEAVE') {
+    return { status: 'O' };
+  }
+  if (upper === 'X' || upper === 'SICK') {
+    return { status: 'X' };
+  }
 
   return { status: null, unrecognized: text };
 }

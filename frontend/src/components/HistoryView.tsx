@@ -16,6 +16,7 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
   const [from, setFrom] = useState(thirtyDaysAgo);
   const [to, setTo] = useState(today);
   const [devoteeId, setDevoteeId] = useState('');
+  const [statusFilter, setStatusFilter] = useState('');
   const [nameSearch, setNameSearch] = useState('');
   const [records, setRecords] = useState<DailyRangeRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -29,6 +30,7 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
         from: from || undefined,
         to: to || undefined,
         devoteeId: devoteeId || undefined,
+        status: statusFilter || undefined,
       });
       setRecords(data);
     } catch (err: any) {
@@ -40,7 +42,7 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
 
   useEffect(() => {
     fetchHistory();
-  }, [from, to, devoteeId]);
+  }, [from, to, devoteeId, statusFilter]);
 
   const filteredRecords = useMemo(() => {
     const q = nameSearch.trim().toLowerCase();
@@ -51,7 +53,15 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
   const statusBadge = (val: string | null | undefined) => {
     if (!val) return <span className="badge badge-muted">–</span>;
     const cls =
-      val === 'P' ? 'badge-good' : val === 'L' ? 'badge-mid' : 'badge-low';
+      val === 'P'
+        ? 'badge-good'
+        : val === 'L'
+          ? 'badge-mid'
+          : val === 'O'
+            ? 'badge-out'
+            : val === 'X'
+              ? 'badge-sick'
+              : 'badge-low';
     return <span className={`badge ${cls}`}>{val}</span>;
   };
 
@@ -91,6 +101,19 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
                 {d.name}
               </option>
             ))}
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+          >
+            <option value="">All statuses</option>
+            <option value="P">Present (P)</option>
+            <option value="L">Late (L)</option>
+            <option value="A">Absent (A)</option>
+            <option value="O">Out of Temple (O)</option>
+            <option value="X">Sick (X)</option>
+            <option value="in_temple">In-Temple Only (P / L / A)</option>
           </select>
           <button className="btn btn-sm" onClick={fetchHistory}>
             Refresh

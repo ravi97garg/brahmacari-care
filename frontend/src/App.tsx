@@ -5,11 +5,24 @@ import { DailyAttendanceView } from './components/DailyAttendanceView';
 import { DashboardView } from './components/DashboardView';
 import { DevoteesView } from './components/DevoteesView';
 import { HistoryView } from './components/HistoryView';
+import { LeavesView } from './components/LeavesView';
 import { LoginModal, SignInForm } from './components/LoginModal';
 import { PersonMonthlyView } from './components/PersonMonthlyView';
-import { AuthStatus, DashboardPayload, Devotee } from './types';
+import {
+  AuthStatus,
+  DashboardPayload,
+  DashboardStatusFilter,
+  Devotee,
+} from './types';
 
-type Tab = 'dashboard' | 'mark' | 'person-month' | 'upload' | 'history' | 'devotees';
+type Tab =
+  | 'dashboard'
+  | 'mark'
+  | 'person-month'
+  | 'leaves'
+  | 'upload'
+  | 'history'
+  | 'devotees';
 type ThemeMode = 'system' | 'light' | 'dark';
 
 export function App() {
@@ -24,6 +37,8 @@ export function App() {
   const [dashError, setDashError] = useState<string | null>(null);
   const [fromMonth, setFromMonth] = useState('');
   const [toMonth, setToMonth] = useState('');
+  const [statusFilter, setStatusFilter] =
+    useState<DashboardStatusFilter>('all');
 
   const [devotees, setDevotees] = useState<Devotee[]>([]);
   const [authStatus, setAuthStatus] = useState<AuthStatus>({
@@ -64,6 +79,7 @@ export function App() {
         fromMonth: fromMonth.trim() || undefined,
         toMonth: toMonth.trim() || undefined,
         includeHistorical: false,
+        statusFilter,
       });
       setDashboard(data);
     } catch (err: any) {
@@ -71,7 +87,7 @@ export function App() {
     } finally {
       setDashLoading(false);
     }
-  }, [fromMonth, toMonth]);
+  }, [fromMonth, toMonth, statusFilter]);
 
   const loadDevotees = useCallback(async () => {
     try {
@@ -121,7 +137,7 @@ export function App() {
         <div className="brand">
           <h1>Brahmachari Morning Report</h1>
           <p>
-            Hare Krishna · Dynamic Daily Attendance (P: 100%, L: 50%, A: 0%)
+            Hare Krishna · Dynamic Daily Attendance (P/O/X: 100%, L: 50%, A: 0%)
           </p>
         </div>
 
@@ -166,6 +182,12 @@ export function App() {
           Person-wise Monthly
         </button>
         <button
+          className={tab === 'leaves' ? 'active' : ''}
+          onClick={() => setTab('leaves')}
+        >
+          Leave &amp; Outstation
+        </button>
+        <button
           className={tab === 'upload' ? 'active' : ''}
           onClick={() => setTab('upload')}
         >
@@ -192,8 +214,10 @@ export function App() {
           error={dashError}
           fromMonth={fromMonth}
           toMonth={toMonth}
+          statusFilter={statusFilter}
           onChangeFromMonth={setFromMonth}
           onChangeToMonth={setToMonth}
+          onChangeStatusFilter={setStatusFilter}
           onRefresh={loadDashboard}
           themeKey={theme}
         />
@@ -225,6 +249,18 @@ export function App() {
         <PersonMonthlyView
           devotees={devotees}
           onSaved={loadDashboard}
+          onRequireLogin={() => setShowLogin(true)}
+          notify={notify}
+        />
+      )}
+
+      {tab === 'leaves' && !needsSignIn && (
+        <LeavesView
+          devotees={devotees}
+          onSaved={() => {
+            loadDashboard();
+            loadDevotees();
+          }}
           onRequireLogin={() => setShowLogin(true)}
           notify={notify}
         />

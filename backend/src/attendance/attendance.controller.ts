@@ -12,6 +12,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { DashboardStatusFilter } from '../common/attendance.constants';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt.guard';
 import { SaveDailyAttendanceDto, SaveMonthlyDevoteeDto } from './attendance.dto';
 import { AttendanceService } from './attendance.service';
@@ -25,11 +26,13 @@ export class AttendanceController {
     @Query('fromMonth') fromMonth?: string,
     @Query('toMonth') toMonth?: string,
     @Query('includeHistorical') includeHistorical?: string,
+    @Query('statusFilter') statusFilter?: DashboardStatusFilter,
   ) {
     return this.attendanceService.getDashboard({
       fromMonth,
       toMonth,
       includeHistorical: includeHistorical !== 'false',
+      statusFilter: statusFilter || 'all',
     });
   }
 
@@ -89,8 +92,9 @@ export class AttendanceController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('devoteeId') devoteeId?: string,
+    @Query('status') status?: string,
   ) {
-    return this.attendanceService.getDailyRange({ from, to, devoteeId });
+    return this.attendanceService.getDailyRange({ from, to, devoteeId, status });
   }
 
   @Post('import-excel')

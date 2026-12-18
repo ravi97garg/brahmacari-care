@@ -1,7 +1,23 @@
-export type AttendanceStatus = 'P' | 'L' | 'A';
+export type AttendanceStatus = 'P' | 'L' | 'A' | 'O' | 'X';
 export type NullableAttendanceStatus = AttendanceStatus | null;
 
+export type DashboardStatusFilter =
+  | 'all'
+  | 'in_temple'
+  | 'exclude_out'
+  | 'exclude_sick'
+  | 'out_as_zero'
+  | 'sick_as_zero';
+
 export type ProgramKey = 'mangalaArti' | 'japa' | 'guruPuja' | 'sbClass';
+
+export interface StatusCounts {
+  P: number;
+  L: number;
+  A: number;
+  O: number;
+  X: number;
+}
 
 export interface ProgramStatuses {
   mangalaArti: NullableAttendanceStatus;
@@ -16,6 +32,7 @@ export interface Devotee {
   serialNumber: number;
   isActive: boolean;
   notes?: string;
+  exemptFromOutPolicy?: boolean;
   recentScore?: number | null;
   recentDays?: number;
 }
@@ -45,10 +62,44 @@ export interface DailySheetResponse {
       P: number;
       L: number;
       A: number;
+      O: number;
+      X: number;
       unmarked: number;
       avgScore: number | null;
     }[];
   };
+}
+
+export interface DailyHighlight {
+  id: string;
+  category: 'streak' | 'all_programs' | 'comeback' | 'club';
+  emoji: string;
+  title: string;
+  message: string;
+  devoteeId?: string;
+  devoteeName?: string;
+  streakDays?: number;
+}
+
+export interface LeavePolicyDevoteeStat {
+  devoteeId: string;
+  name: string;
+  serialNumber: number;
+  exemptFromOutPolicy: boolean;
+  outDays: number;
+  sickDays: number;
+  inTempleDays: number;
+  outPercentage: number;
+}
+
+export interface LeavePolicyReport {
+  windowStart: string | null;
+  windowEnd: string | null;
+  windowDays: number;
+  thresholdDays: number;
+  flagged: LeavePolicyDevoteeStat[];
+  exempt: LeavePolicyDevoteeStat[];
+  allWithLeaves: LeavePolicyDevoteeStat[];
 }
 
 export interface DashboardPayload {
@@ -62,16 +113,21 @@ export interface DashboardPayload {
   }[];
   progs: string[];
   progKeys: ProgramKey[];
+  statusFilter: DashboardStatusFilter;
+  highlights: DailyHighlight[];
+  leavePolicy: LeavePolicyReport;
   devs: {
     id: string;
     name: string;
     serialNumber: number;
     isActive: boolean;
+    exemptFromOutPolicy: boolean;
     v: ((number | null)[] | null)[];
     overallAvg: number | null;
     programAvgs: (number | null)[];
     recordedWeeksCount: number;
     dailyDaysCount: number;
+    statusCounts: StatusCounts;
   }[];
   summary: {
     groupAvg: number | null;
@@ -83,6 +139,7 @@ export interface DashboardPayload {
     missingCount: number;
     latestDateMarked: string | null;
     totalDailyRecords: number;
+    statusCounts: StatusCounts;
   };
 }
 
@@ -157,4 +214,38 @@ export interface ExcelImportResult {
   dailyRecordsProcessed: number;
   dailyUpserted: number;
   deletedExistingCount: number;
+}
+
+export interface LeaveApplication {
+  id: string;
+  devoteeId: string;
+  devoteeName: string;
+  exemptFromOutPolicy: boolean;
+  departmentService: string;
+  applicationDate: string;
+  leaveType: 'O' | 'X';
+  purposeOfVisit: string;
+  purposeOther: string;
+  destination: string;
+  departureDate: string;
+  departureTime: string;
+  expectedReturnDate: string;
+  expectedReturnTime: string;
+  markFromDate: string;
+  markToDate: string;
+  accompanyingDevotees: { id: string; name: string }[];
+  accompanyingDevoteesText: string;
+  markAccompanying: boolean;
+  additionalDetails: string;
+  serviceArrangements: string;
+  applicantConfirmed: boolean;
+  approvals: {
+    sewaAuthority: boolean;
+    ashramInCharge: boolean;
+    vicePresident: boolean;
+    templePresident: boolean;
+  };
+  status: 'approved' | 'pending' | 'cancelled';
+  createdBy: string;
+  createdAt: string;
 }

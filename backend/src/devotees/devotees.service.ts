@@ -55,6 +55,7 @@ export class DevoteesService {
       serialNumber,
       isActive: dto.isActive ?? true,
       notes: dto.notes?.trim() ?? '',
+      exemptFromOutPolicy: dto.exemptFromOutPolicy ?? false,
     });
   }
 
@@ -64,6 +65,9 @@ export class DevoteesService {
     if (dto.serialNumber !== undefined) update.serialNumber = dto.serialNumber;
     if (dto.isActive !== undefined) update.isActive = dto.isActive;
     if (dto.notes !== undefined) update.notes = dto.notes.trim();
+    if (dto.exemptFromOutPolicy !== undefined) {
+      update.exemptFromOutPolicy = dto.exemptFromOutPolicy;
+    }
 
     const updated = await this.devoteeModel
       .findByIdAndUpdate(id, update, { new: true, runValidators: true })

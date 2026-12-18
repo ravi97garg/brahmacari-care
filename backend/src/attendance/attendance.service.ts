@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
+  DashboardStatusFilter,
   PROGRAM_KEYS,
   statusToScore,
 } from '../common/attendance.constants';
@@ -85,18 +86,22 @@ export class AttendanceService {
       let P = 0;
       let L = 0;
       let A = 0;
+      let O = 0;
+      let X = 0;
       let unmarked = 0;
       for (const r of rows) {
         const val = r.programs[key];
         if (val === 'P') P += 1;
         else if (val === 'L') L += 1;
         else if (val === 'A') A += 1;
+        else if (val === 'O') O += 1;
+        else if (val === 'X') X += 1;
         else unmarked += 1;
       }
       const avgScore = averageNumbers(
         rows.map((r) => statusToScore(r.programs[key])),
       );
-      return { key, P, L, A, unmarked, avgScore };
+      return { key, P, L, A, O, X, unmarked, avgScore };
     });
 
     const overallDayAvg = averageNumbers(rows.map((r) => r.dayScore));
@@ -290,6 +295,7 @@ export class AttendanceService {
     from?: string;
     to?: string;
     devoteeId?: string;
+    status?: string;
   }) {
     const filter: Record<string, any> = {};
     if (params.from || params.to) {
@@ -307,7 +313,18 @@ export class AttendanceService {
       .populate('devoteeId', 'name serialNumber')
       .lean();
 
-    return records.map((r: any) => {
+    const status = params.status?.trim();
+    const filteredRecords = status
+      ? records.filter((r: any) => {
+          const vals = PROGRAM_KEYS.map((k) => r.programs?.[k] ?? null);
+          if (status === 'in_temple') {
+            return vals.some((v) => v === 'P' || v === 'L' || v === 'A');
+          }
+          return vals.some((v) => v === status);
+        })
+      : records;
+
+    return filteredRecords.map((r: any) => {
       const scores = PROGRAM_KEYS.map((k) =>
         statusToScore(r.programs?.[k] ?? null),
       );
@@ -337,6 +354,7 @@ export class AttendanceService {
     fromMonth?: string;
     toMonth?: string;
     includeHistorical?: boolean;
+    statusFilter?: DashboardStatusFilter;
   }) {
     const includeHistorical = params.includeHistorical !== false;
 
@@ -370,6 +388,7 @@ export class AttendanceService {
       devotees,
       dailyRecords,
       historicalWeeks,
+      statusFilter: params.statusFilter ?? 'all',
     });
   }
 

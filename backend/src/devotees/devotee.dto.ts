@@ -24,6 +24,10 @@ export class CreateDevoteeDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  exemptFromOutPolicy?: boolean;
 }
 
 export class UpdateDevoteeDto {
@@ -44,4 +48,8 @@ export class UpdateDevoteeDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  exemptFromOutPolicy?: boolean;
 }

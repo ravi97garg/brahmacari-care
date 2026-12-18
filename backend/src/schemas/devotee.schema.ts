@@ -16,6 +16,10 @@ export class Devotee {
 
   @Prop({ trim: true, default: '' })
   notes: string;
+
+  /** Exempt from excessive Out-of-Temple ("O") leave policy alerts */
+  @Prop({ default: false })
+  exemptFromOutPolicy: boolean;
 }
 
 export const DevoteeSchema = SchemaFactory.createForClass(Devotee);

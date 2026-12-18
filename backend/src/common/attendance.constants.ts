@@ -1,4 +1,4 @@
-export const ATTENDANCE_STATUSES = ['P', 'L', 'A'] as const;
+export const ATTENDANCE_STATUSES = ['P', 'L', 'A', 'O', 'X'] as const;
 export type AttendanceStatus = (typeof ATTENDANCE_STATUSES)[number];
 export type NullableAttendanceStatus = AttendanceStatus | null;
 
@@ -6,7 +6,17 @@ export const STATUS_WEIGHT: Record<AttendanceStatus, number> = {
   P: 100,
   L: 50,
   A: 0,
+  O: 100,
+  X: 100,
 };
+
+export type DashboardStatusFilter =
+  | 'all'
+  | 'in_temple'
+  | 'exclude_out'
+  | 'exclude_sick'
+  | 'out_as_zero'
+  | 'sick_as_zero';
 
 export const PROGRAM_KEYS = [
   'mangalaArti',
@@ -43,8 +53,16 @@ export const SHORT_MONTHS = [
   'Dec',
 ] as const;
 
-export function statusToScore(status: NullableAttendanceStatus | undefined): number | null {
+export function statusToScore(
+  status: NullableAttendanceStatus | undefined,
+  filter: DashboardStatusFilter = 'all',
+): number | null {
   if (!status) return null;
+  if (filter === 'in_temple' && (status === 'O' || status === 'X')) return null;
+  if (filter === 'exclude_out' && status === 'O') return null;
+  if (filter === 'exclude_sick' && status === 'X') return null;
+  if (filter === 'out_as_zero' && status === 'O') return 0;
+  if (filter === 'sick_as_zero' && status === 'X') return 0;
   return STATUS_WEIGHT[status] ?? null;
 }
 

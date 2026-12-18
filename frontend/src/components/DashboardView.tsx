@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChartConfiguration } from 'chart.js';
-import { DashboardPayload } from '../types';
+import { DashboardPayload, DashboardStatusFilter } from '../types';
 import { ChartCanvas } from './ChartCanvas';
 
 interface DashboardViewProps {
@@ -9,8 +9,10 @@ interface DashboardViewProps {
   error: string | null;
   fromMonth: string;
   toMonth: string;
+  statusFilter: DashboardStatusFilter;
   onChangeFromMonth: (val: string) => void;
   onChangeToMonth: (val: string) => void;
+  onChangeStatusFilter: (val: DashboardStatusFilter) => void;
   onRefresh: () => void;
   themeKey: string;
 }
@@ -43,13 +45,18 @@ export function DashboardView({
   error,
   fromMonth,
   toMonth,
+  statusFilter,
   onChangeFromMonth,
   onChangeToMonth,
+  onChangeStatusFilter,
   onRefresh,
   themeKey,
 }: DashboardViewProps) {
   const [selectedDevId, setSelectedDevId] = useState<string>('');
   const [devSearch, setDevSearch] = useState('');
+  const [leaveCategoryFilter, setLeaveCategoryFilter] = useState<
+    'all' | 'has_o' | 'has_x' | 'pure_in_temple'
+  >('all');
 
   const { activeList, missingList, allSorted, filteredDevs, curDev } =
     useMemo(() => {
@@ -62,10 +69,22 @@ export function DashboardView({
           curDev: null,
         };
       }
-      const act = data.devs
+      const categoryFiltered = data.devs.filter((d) => {
+        if (leaveCategoryFilter === 'has_o') return d.statusCounts.O > 0;
+        if (leaveCategoryFilter === 'has_x') return d.statusCounts.X > 0;
+        if (leaveCategoryFilter === 'pure_in_temple') {
+          return (
+            d.statusCounts.P + d.statusCounts.L + d.statusCounts.A > 0 &&
+            d.statusCounts.O === 0 &&
+            d.statusCounts.X === 0
+          );
+        }
+        return true;
+      });
+      const act = categoryFiltered
         .filter((d) => d.overallAvg != null)
         .sort((a, b) => (b.overallAvg ?? 0) - (a.overallAvg ?? 0));
-      const miss = data.devs.filter((d) => d.overallAvg == null);
+      const miss = categoryFiltered.filter((d) => d.overallAvg == null);
       const combined = act.concat(miss);
       const q = devSearch.trim().toLowerCase();
       const filtered = q
@@ -81,7 +100,7 @@ export function DashboardView({
         filteredDevs: filtered,
         curDev: found,
       };
-    }, [data, selectedDevId, devSearch]);
+    }, [data, selectedDevId, devSearch, leaveCategoryFilter]);
 
   const weekGroupAvgs = useMemo(() => {
     if (!data) return [];
@@ -314,6 +333,11 @@ export function DashboardView({
       'Name',
       'Overall Avg (%)',
       ...data.progs.map((p) => `${p} (%)`),
+      'P Marks',
+      'L Marks',
+      'A Marks',
+      'O (Out) Marks',
+      'X (Sick) Marks',
       'Recorded Weeks',
       'Daily Records',
     ];
@@ -327,6 +351,11 @@ export function DashboardView({
         `"${d.name.replace(/"/g, '""')}"`,
         d.overallAvg ?? '',
         ...d.programAvgs.map((p) => p ?? ''),
+        d.statusCounts.P,
+        d.statusCounts.L,
+        d.statusCounts.A,
+        d.statusCounts.O,
+        d.statusCounts.X,
         d.recordedWeeksCount,
         d.dailyDaysCount,
       ];
@@ -454,6 +483,31 @@ export function DashboardView({
             style={{ width: 120 }}
             aria-label="To month (YYYY-MM)"
           />
+          <select
+            value={statusFilter}
+            onChange={(e) =>
+              onChangeStatusFilter(e.target.value as DashboardStatusFilter)
+            }
+            aria-label="Attendance scoring filter"
+            title="Control how Out of Temple (O) and Sick (X) marks are treated"
+          >
+            <option value="all">All (O &amp; X = Present)</option>
+            <option value="in_temple">In-Temple Only (exclude O &amp; X)</option>
+            <option value="exclude_out">Exclude Out of Temple (O)</option>
+            <option value="exclude_sick">Exclude Sick (X)</option>
+            <option value="out_as_zero">Count Out (O) as 0%</option>
+            <option value="sick_as_zero">Count Sick (X) as 0%</option>
+          </select>
+          <select
+            value={leaveCategoryFilter}
+            onChange={(e) => setLeaveCategoryFilter(e.target.value as any)}
+            aria-label="Filter devotees by O/X presence"
+          >
+            <option value="all">All Devotees</option>
+            <option value="has_o">Has Out of Temple (O)</option>
+            <option value="has_x">Has Sick (X)</option>
+            <option value="pure_in_temple">In-Temple Only (No O/X)</option>
+          </select>
           <button className="btn btn-sm" onClick={onRefresh}>
             Refresh
           </button>
@@ -462,6 +516,64 @@ export function DashboardView({
           </button>
         </div>
       </div>
+
+      {data.highlights.length > 0 && (
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="toolbar" style={{ marginBottom: 8 }}>
+            <h2 style={{ margin: 0 }}>Daily Highlights &amp; Streaks</h2>
+            <span className="note" style={{ margin: 0 }}>
+              Based on consecutive &ldquo;P&rdquo; attendance up to{' '}
+              {data.summary.latestDateMarked}
+            </span>
+          </div>
+          <div className="highlight-grid">
+            {data.highlights.map((h) => (
+              <div key={h.id} className="highlight-card">
+                <span className="highlight-emoji" aria-hidden="true">
+                  {h.emoji}
+                </span>
+                <div>
+                  <strong style={{ display: 'block', fontSize: 13 }}>
+                    {h.title}
+                  </strong>
+                  <span style={{ fontSize: 13 }}>{h.message}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {data.leavePolicy.flagged.length > 0 && (
+        <div
+          className="card"
+          style={{
+            marginBottom: 12,
+            borderColor: 'var(--mid)',
+            background: 'var(--mid-bg)',
+          }}
+        >
+          <div className="toolbar" style={{ marginBottom: 4 }}>
+            <strong>
+              Out-of-Temple Leave Alert ({data.leavePolicy.flagged.length}{' '}
+              devotee{data.leavePolicy.flagged.length > 1 ? 's' : ''} &gt;{' '}
+              {data.leavePolicy.thresholdDays} days in last{' '}
+              {data.leavePolicy.windowDays} days)
+            </strong>
+            <span className="note" style={{ margin: 0 }}>
+              Manage exemptions in &ldquo;Leave &amp; Outstation&rdquo; or
+              &ldquo;Devotees&rdquo;
+            </span>
+          </div>
+          <div className="toolbar-group">
+            {data.leavePolicy.flagged.map((f) => (
+              <span key={f.devoteeId} className="badge badge-out">
+                {f.name}: {f.outDays}d O ({f.outPercentage}%)
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid kpis">
         <div className="card kpi">
@@ -516,6 +628,19 @@ export function DashboardView({
         <div className="grid kpis" style={{ margin: '12px 0 0' }}>
           {individualKpis}
         </div>
+        {curDev && (
+          <div className="toolbar-group" style={{ marginTop: 10 }}>
+            <span className="badge badge-good">P: {curDev.statusCounts.P}</span>
+            <span className="badge badge-mid">L: {curDev.statusCounts.L}</span>
+            <span className="badge badge-low">A: {curDev.statusCounts.A}</span>
+            <span className="badge badge-out">
+              O (Out): {curDev.statusCounts.O}
+            </span>
+            <span className="badge badge-sick">
+              X (Sick): {curDev.statusCounts.X}
+            </span>
+          </div>
+        )}
       </div>
 
       {curDev && curDev.overallAvg != null && data.weeks.length > 0 && (
@@ -541,8 +666,9 @@ export function DashboardView({
               <ChartCanvas config={c4Config} themeKey={themeKey} />
             </div>
             <p className="note">
-              Scoring weightage: Present (P) = 100%, Late (L) = 50%, Absent (A)
-              = 0%. Unmarked days/programs are left out, not counted as zero.
+              Scoring weightage: Present (P) = 100%, Out of Temple (O) = 100%,
+              Sick (X) = 100%, Late (L) = 50%, Absent (A) = 0%. Unmarked
+              days/programs are left out, not counted as zero.
             </p>
           </div>
         </>

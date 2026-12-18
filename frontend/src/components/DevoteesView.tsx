@@ -63,6 +63,21 @@ export function DevoteesView({
     }
   };
 
+  const toggleExempt = async (d: Devotee) => {
+    try {
+      await api.updateDevotee(d._id, {
+        exemptFromOutPolicy: !d.exemptFromOutPolicy,
+      });
+      notify(
+        `${d.name} ${!d.exemptFromOutPolicy ? 'exempted from' : 'subject to'} Out-of-Temple leave policy`,
+      );
+      onRefresh();
+    } catch (err: any) {
+      if (err.status === 401) onRequireLogin();
+      else setError(err.message || 'Failed to update exemption');
+    }
+  };
+
   const editName = async (d: Devotee) => {
     const nextName = window.prompt('Update devotee name:', d.name);
     if (!nextName || nextName.trim() === d.name) return;
@@ -151,6 +166,7 @@ export function DevoteesView({
                 <th>Name</th>
                 <th>Last 1m</th>
                 <th>Status</th>
+                <th>Out Policy</th>
                 <th>Notes</th>
                 <th>Actions</th>
               </tr>
@@ -185,6 +201,15 @@ export function DevoteesView({
                     >
                       {d.isActive ? 'Active' : 'Inactive'}
                     </span>
+                  </td>
+                  <td>
+                    <button
+                      className={`btn btn-sm ${d.exemptFromOutPolicy ? 'btn-primary' : ''}`}
+                      onClick={() => toggleExempt(d)}
+                      title="Toggle exemption from excessive Out-of-Temple leave alerts"
+                    >
+                      {d.exemptFromOutPolicy ? 'Exempt' : 'Standard'}
+                    </button>
                   </td>
                   <td>{d.notes || '–'}</td>
                   <td>

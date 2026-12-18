@@ -27,7 +27,21 @@ const SCORE_MAP: Record<AttendanceStatus, number> = {
   P: 100,
   L: 50,
   A: 0,
+  O: 100,
+  X: 100,
 };
+
+const STATUS_BUTTONS: {
+  key: AttendanceStatus;
+  cls: string;
+  title: string;
+}[] = [
+  { key: 'P', cls: 'p-on', title: 'Present (100%)' },
+  { key: 'L', cls: 'l-on', title: 'Late (50%)' },
+  { key: 'A', cls: 'a-on', title: 'Absent (0%)' },
+  { key: 'O', cls: 'o-on', title: 'Out of Temple / Leave (100%)' },
+  { key: 'X', cls: 'x-on', title: 'Sick Leave (100%)' },
+];
 
 function computeRowScore(row: MonthlyDevoteeDayRow): number | null {
   const vals = PROGRAMS.map((p) => row.programs[p.key])
@@ -334,7 +348,7 @@ export function PersonMonthlyView({
               {sheet?.devotee.name || 'Person-wise Monthly Sheet'} — {month}
             </h2>
             <span className="note" style={{ margin: 0 }}>
-              P = 100% · L = 50% · A = 0% (tap again to clear)
+              P = 100% · L = 50% · A = 0% · O = Out (100%) · X = Sick (100%)
             </span>
           </div>
           <div className="toolbar-group">
@@ -428,31 +442,23 @@ export function PersonMonthlyView({
                         return (
                           <td key={p.key}>
                             <div className="pla-group">
-                              {(['P', 'L', 'A'] as AttendanceStatus[]).map(
-                                (st) => {
-                                  const activeCls =
-                                    val === st
-                                      ? st === 'P'
-                                        ? 'p-on'
-                                        : st === 'L'
-                                          ? 'l-on'
-                                          : 'a-on'
-                                      : '';
-                                  return (
-                                    <button
-                                      key={st}
-                                      type="button"
-                                      className={`pla-btn ${activeCls}`}
-                                      onClick={() =>
-                                        toggleCell(row.date, p.key, st)
-                                      }
-                                      aria-label={`${row.date} ${p.label} ${st}`}
-                                    >
-                                      {st}
-                                    </button>
-                                  );
-                                },
-                              )}
+                              {STATUS_BUTTONS.map((st) => {
+                                const activeCls = val === st.key ? st.cls : '';
+                                return (
+                                  <button
+                                    key={st.key}
+                                    type="button"
+                                    className={`pla-btn ${activeCls}`}
+                                    title={st.title}
+                                    onClick={() =>
+                                      toggleCell(row.date, p.key, st.key)
+                                    }
+                                    aria-label={`${row.date} ${p.label} ${st.key}`}
+                                  >
+                                    {st.key}
+                                  </button>
+                                );
+                              })}
                             </div>
                           </td>
                         );

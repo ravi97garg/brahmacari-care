@@ -27,7 +27,21 @@ const SCORE_MAP: Record<AttendanceStatus, number> = {
   P: 100,
   L: 50,
   A: 0,
+  O: 100,
+  X: 100,
 };
+
+const STATUS_BUTTONS: {
+  key: AttendanceStatus;
+  cls: string;
+  title: string;
+}[] = [
+  { key: 'P', cls: 'p-on', title: 'Present (100%)' },
+  { key: 'L', cls: 'l-on', title: 'Late (50%)' },
+  { key: 'A', cls: 'a-on', title: 'Absent (0%)' },
+  { key: 'O', cls: 'o-on', title: 'Out of Temple / Leave (100%)' },
+  { key: 'X', cls: 'x-on', title: 'Sick Leave (100%)' },
+];
 
 function computeRowScore(row: DailyAttendanceRow): number | null {
   const vals = PROGRAMS.map((p) => row.programs[p.key])
@@ -94,15 +108,19 @@ export function DailyAttendanceView({
       let P = 0;
       let L = 0;
       let A = 0;
+      let O = 0;
+      let X = 0;
       let unmarked = 0;
       for (const r of rows) {
         const s = r.programs[p.key];
         if (s === 'P') P += 1;
         else if (s === 'L') L += 1;
         else if (s === 'A') A += 1;
+        else if (s === 'O') O += 1;
+        else if (s === 'X') X += 1;
         else unmarked += 1;
       }
-      return { ...p, P, L, A, unmarked };
+      return { ...p, P, L, A, O, X, unmarked };
     });
 
     const rowScores = rows
@@ -333,7 +351,10 @@ export function DailyAttendanceView({
         <div className="card kpi">
           <b>
             {liveSummary.programStats
-              .map((s) => `${s.label.split(' ')[0]}: ${s.P}P/${s.L}L/${s.A}A`)
+              .map(
+                (s) =>
+                  `${s.label.split(' ')[0]}: ${s.P}P/${s.L}L/${s.A}A${s.O ? `/${s.O}O` : ''}${s.X ? `/${s.X}X` : ''}`,
+              )
               .slice(0, 2)
               .join(' · ')}
           </b>
@@ -342,7 +363,10 @@ export function DailyAttendanceView({
         <div className="card kpi">
           <b>
             {liveSummary.programStats
-              .map((s) => `${s.label.split(' ')[0]}: ${s.P}P/${s.L}L/${s.A}A`)
+              .map(
+                (s) =>
+                  `${s.label.split(' ')[0]}: ${s.P}P/${s.L}L/${s.A}A${s.O ? `/${s.O}O` : ''}${s.X ? `/${s.X}X` : ''}`,
+              )
               .slice(2, 4)
               .join(' · ')}
           </b>
@@ -357,7 +381,7 @@ export function DailyAttendanceView({
           <div className="toolbar-group">
             <h2 style={{ margin: 0 }}>Daily Roll Call — {selectedDate}</h2>
             <span className="note" style={{ margin: 0 }}>
-              P = 100% · L = 50% · A = 0% (tap again to clear)
+              P = 100% · L = 50% · A = 0% · O = Out (100%) · X = Sick (100%)
             </span>
           </div>
           <div className="toolbar-group">
@@ -451,31 +475,23 @@ export function DailyAttendanceView({
                         return (
                           <td key={p.key}>
                             <div className="pla-group">
-                              {(['P', 'L', 'A'] as AttendanceStatus[]).map(
-                                (st) => {
-                                  const activeCls =
-                                    val === st
-                                      ? st === 'P'
-                                        ? 'p-on'
-                                        : st === 'L'
-                                          ? 'l-on'
-                                          : 'a-on'
-                                      : '';
-                                  return (
-                                    <button
-                                      key={st}
-                                      type="button"
-                                      className={`pla-btn ${activeCls}`}
-                                      onClick={() =>
-                                        toggleCell(row.devoteeId, p.key, st)
-                                      }
-                                      aria-label={`${row.name} ${p.label} ${st}`}
-                                    >
-                                      {st}
-                                    </button>
-                                  );
-                                },
-                              )}
+                              {STATUS_BUTTONS.map((st) => {
+                                const activeCls = val === st.key ? st.cls : '';
+                                return (
+                                  <button
+                                    key={st.key}
+                                    type="button"
+                                    className={`pla-btn ${activeCls}`}
+                                    title={st.title}
+                                    onClick={() =>
+                                      toggleCell(row.devoteeId, p.key, st.key)
+                                    }
+                                    aria-label={`${row.name} ${p.label} ${st.key}`}
+                                  >
+                                    {st.key}
+                                  </button>
+                                );
+                              })}
                             </div>
                           </td>
                         );

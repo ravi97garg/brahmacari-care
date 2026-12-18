@@ -4,18 +4,20 @@ import { NullableAttendanceStatus } from '../common/attendance.constants';
 
 export type DailyAttendanceDocument = HydratedDocument<DailyAttendance>;
 
+const STATUS_ENUM = ['P', 'L', 'A', 'O', 'X', null];
+
 @Schema({ _id: false })
 export class ProgramStatuses {
-  @Prop({ type: String, enum: ['P', 'L', 'A', null], default: null })
+  @Prop({ type: String, enum: STATUS_ENUM, default: null })
   mangalaArti: NullableAttendanceStatus;
 
-  @Prop({ type: String, enum: ['P', 'L', 'A', null], default: null })
+  @Prop({ type: String, enum: STATUS_ENUM, default: null })
   japa: NullableAttendanceStatus;
 
-  @Prop({ type: String, enum: ['P', 'L', 'A', null], default: null })
+  @Prop({ type: String, enum: STATUS_ENUM, default: null })
   guruPuja: NullableAttendanceStatus;
 
-  @Prop({ type: String, enum: ['P', 'L', 'A', null], default: null })
+  @Prop({ type: String, enum: STATUS_ENUM, default: null })
   sbClass: NullableAttendanceStatus;
 }
 
@@ -39,6 +41,14 @@ export class DailyAttendance {
 
   @Prop({ trim: true, default: '' })
   markedBy: string;
+
+  @Prop({
+    type: Types.ObjectId,
+    ref: 'LeaveApplication',
+    default: null,
+    index: true,
+  })
+  leaveApplicationId?: Types.ObjectId | null;
 }
 
 export const DailyAttendanceSchema =

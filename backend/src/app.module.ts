@@ -7,6 +7,7 @@ import { join } from 'path';
 import { AttendanceModule } from './attendance/attendance.module';
 import { AuthModule } from './auth/auth.module';
 import { DevoteesModule } from './devotees/devotees.module';
+import { LeaveModule } from './leave/leave.module';
 
 const frontendDistPath = join(__dirname, '..', '..', 'frontend', 'dist');
 const optionalStaticImports = existsSync(frontendDistPath)
@@ -37,6 +38,7 @@ const optionalStaticImports = existsSync(frontendDistPath)
     AuthModule,
     DevoteesModule,
     AttendanceModule,
+    LeaveModule,
     ...optionalStaticImports,
   ],
 })

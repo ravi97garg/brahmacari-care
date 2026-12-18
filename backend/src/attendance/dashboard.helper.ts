@@ -1,10 +1,18 @@
 import {
+  AttendanceStatus,
+  DashboardStatusFilter,
   getWeekBucket,
   PROGRAM_KEYS,
   PROGRAM_LABELS,
   SHORT_MONTHS,
   statusToScore,
 } from '../common/attendance.constants';
+import {
+  buildDailyHighlights,
+  computeLeavePolicyReport,
+  DailyHighlight,
+  LeavePolicyReport,
+} from './highlights.helper';
 
 export interface DevoteeLean {
   _id: any;
@@ -12,16 +20,17 @@ export interface DevoteeLean {
   serialNumber: number;
   isActive: boolean;
   notes?: string;
+  exemptFromOutPolicy?: boolean;
 }
 
 export interface DailyAttendanceLean {
   date: string;
   devoteeId: any;
   programs?: {
-    mangalaArti?: 'P' | 'L' | 'A' | null;
-    japa?: 'P' | 'L' | 'A' | null;
-    guruPuja?: 'P' | 'L' | 'A' | null;
-    sbClass?: 'P' | 'L' | 'A' | null;
+    mangalaArti?: AttendanceStatus | null;
+    japa?: AttendanceStatus | null;
+    guruPuja?: AttendanceStatus | null;
+    sbClass?: AttendanceStatus | null;
   };
   remarks?: string;
 }
@@ -52,16 +61,26 @@ export interface DashboardWeek {
   source: 'daily' | 'historical' | 'mixed';
 }
 
+export interface StatusCounts {
+  P: number;
+  L: number;
+  A: number;
+  O: number;
+  X: number;
+}
+
 export interface DashboardDevoteeRow {
   id: string;
   name: string;
   serialNumber: number;
   isActive: boolean;
+  exemptFromOutPolicy: boolean;
   v: ((number | null)[] | null)[];
   overallAvg: number | null;
   programAvgs: (number | null)[];
   recordedWeeksCount: number;
   dailyDaysCount: number;
+  statusCounts: StatusCounts;
 }
 
 export interface DashboardPayload {
@@ -69,7 +88,10 @@ export interface DashboardPayload {
   weeks: DashboardWeek[];
   progs: string[];
   progKeys: string[];
+  statusFilter: DashboardStatusFilter;
   devs: DashboardDevoteeRow[];
+  highlights: DailyHighlight[];
+  leavePolicy: LeavePolicyReport;
   summary: {
     groupAvg: number | null;
     totalDevotees: number;
@@ -80,6 +102,7 @@ export interface DashboardPayload {
     missingCount: number;
     latestDateMarked: string | null;
     totalDailyRecords: number;
+    statusCounts: StatusCounts;
   };
 }
 
@@ -94,8 +117,10 @@ export function buildDashboardPayload(params: {
   devotees: DevoteeLean[];
   dailyRecords: DailyAttendanceLean[];
   historicalWeeks: HistoricalWeekLean[];
+  statusFilter?: DashboardStatusFilter;
 }): DashboardPayload {
   const { devotees, dailyRecords, historicalWeeks } = params;
+  const statusFilter: DashboardStatusFilter = params.statusFilter ?? 'all';
 
   // Map: weekOrder -> metadata
   const weekMetaMap = new Map<
@@ -120,18 +145,37 @@ export function buildDashboardPayload(params: {
 
   let latestDateMarked: string | null = null;
   let totalDailyRecords = 0;
+  const devStatusCounts = new Map<string, StatusCounts>();
+  const globalStatusCounts: StatusCounts = { P: 0, L: 0, A: 0, O: 0, X: 0 };
 
   for (const rec of dailyRecords) {
     const devId = String(rec.devoteeId);
     const progs = rec.programs ?? {};
-    const scores = PROGRAM_KEYS.map((k) => statusToScore(progs[k]));
-    if (scores.every((s) => s === null)) {
-      continue;
+
+    let hasAnyRawMark = false;
+    if (!devStatusCounts.has(devId)) {
+      devStatusCounts.set(devId, { P: 0, L: 0, A: 0, O: 0, X: 0 });
+    }
+    const devCounts = devStatusCounts.get(devId)!;
+    for (const k of PROGRAM_KEYS) {
+      const st = progs[k] ?? null;
+      if (st && st in devCounts) {
+        devCounts[st] += 1;
+        globalStatusCounts[st] += 1;
+        hasAnyRawMark = true;
+      }
     }
 
-    totalDailyRecords += 1;
-    if (!latestDateMarked || rec.date > latestDateMarked) {
-      latestDateMarked = rec.date;
+    if (hasAnyRawMark) {
+      totalDailyRecords += 1;
+      if (!latestDateMarked || rec.date > latestDateMarked) {
+        latestDateMarked = rec.date;
+      }
+    }
+
+    const scores = PROGRAM_KEYS.map((k) => statusToScore(progs[k], statusFilter));
+    if (scores.every((s) => s === null)) {
+      continue;
     }
 
     if (!dailyDaysPerDevotee.has(devId)) {
@@ -263,23 +307,41 @@ export function buildDashboardPayload(params: {
       name: dev.name,
       serialNumber: dev.serialNumber,
       isActive: dev.isActive,
+      exemptFromOutPolicy: Boolean(dev.exemptFromOutPolicy),
       v,
       overallAvg,
       programAvgs,
       recordedWeeksCount: v.filter((row) => row !== null).length,
       dailyDaysCount: dailyDaysPerDevotee.get(devId)?.size ?? 0,
+      statusCounts: devStatusCounts.get(devId) ?? { P: 0, L: 0, A: 0, O: 0, X: 0 },
     };
   });
 
   const tracked = devs.filter((d) => d.overallAvg !== null);
   const groupAvg = averageNumbers(tracked.map((d) => d.overallAvg));
 
+  const highlights = buildDailyHighlights({
+    devotees,
+    dailyRecords,
+    latestDateMarked,
+  });
+  const leavePolicy = computeLeavePolicyReport({
+    devotees,
+    dailyRecords,
+    anchorDate: latestDateMarked,
+    windowDays: 30,
+    thresholdDays: 5,
+  });
+
   return {
     months,
     weeks,
     progs: PROGRAM_KEYS.map((k) => PROGRAM_LABELS[k]),
     progKeys: [...PROGRAM_KEYS],
+    statusFilter,
     devs,
+    highlights,
+    leavePolicy,
     summary: {
       groupAvg,
       totalDevotees: devs.length,
@@ -292,6 +354,7 @@ export function buildDashboardPayload(params: {
       missingCount: devs.length - tracked.length,
       latestDateMarked,
       totalDailyRecords,
+      statusCounts: globalStatusCounts,
     },
   };
 }
