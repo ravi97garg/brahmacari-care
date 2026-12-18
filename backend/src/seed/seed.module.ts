@@ -21,6 +21,18 @@ export class SeedController {
   seedAprOct() {
     return this.seedService.seedAprToOct2026();
   }
+
+  @Post('nov-2026')
+  @UseGuards(OptionalJwtAuthGuard)
+  seedNov() {
+    return this.seedService.seedNov2026();
+  }
+
+  @Post('apr-nov-2026')
+  @UseGuards(OptionalJwtAuthGuard)
+  seedAprNov() {
+    return this.seedService.seedAprToNov2026();
+  }
 }
 
 @Module({

@@ -10,10 +10,16 @@ import { Devotee, DevoteeDocument } from '../schemas/devotee.schema';
 import { HistoricalWeek, HistoricalWeekDocument } from '../schemas/historical-week.schema';
 import { APR_JUN_2026, CANONICAL_DEVOTEES, MonthSeedBlock } from './apr-jun-2026';
 import { JUL_OCT_2026 } from './jul-oct-2026';
+import { NOV_2026 } from './nov-2026';
 
 export const ALL_APR_OCT_2026: MonthSeedBlock[] = [
   ...APR_JUN_2026,
   ...JUL_OCT_2026,
+];
+
+export const ALL_APR_NOV_2026: MonthSeedBlock[] = [
+  ...ALL_APR_OCT_2026,
+  NOV_2026,
 ];
 
 function charToStatus(ch: string): NullableAttendanceStatus {
@@ -40,15 +46,40 @@ export class SeedService {
       this.dailyModel.countDocuments(),
     ]);
     if (devCount === 0 && dailyCount === 0) {
-      return this.seedAprToOct2026();
+      return this.seedAprToNov2026();
     }
+
+    const novCount = await this.dailyModel.countDocuments({
+      date: /^2026-11-/,
+    });
+    if (novCount === 0) {
+      this.logger.log('November 2026 records missing; auto-seeding November 2026.');
+      return this.seedNov2026();
+    }
+
     this.logger.log(
       `Database already populated (${devCount} devotees, ${dailyCount} daily records); skipping auto-seed.`,
     );
     return null;
   }
 
-  async seedAprToOct2026() {
+  seedAprToOct2026() {
+    return this.seedBlocks(ALL_APR_OCT_2026, 'seed-apr-oct-2026', true);
+  }
+
+  seedNov2026() {
+    return this.seedBlocks([NOV_2026], 'seed-nov-2026', false);
+  }
+
+  seedAprToNov2026() {
+    return this.seedBlocks(ALL_APR_NOV_2026, 'seed-apr-nov-2026', true);
+  }
+
+  private async seedBlocks(
+    blocks: MonthSeedBlock[],
+    markedBy: string,
+    clearHistorical: boolean,
+  ) {
     let devoteesCreated = 0;
     const devoteeIdByName = new Map<string, any>();
 
@@ -61,18 +92,20 @@ export class SeedService {
           name: d.name,
           serialNumber: d.serialNumber,
           isActive: d.isActive,
-          notes: d.isActive ? '' : 'No attendance recorded Apr-Oct 2026',
+          notes: d.isActive ? '' : 'No attendance recorded Apr-Nov 2026',
         });
         devoteeIdByName.set(d.name, created._id);
         devoteesCreated += 1;
       }
     }
 
-    // Clear legacy weekly-summary documents if any, since full daily records Apr-Oct 2026 are seeded
-    await this.historicalModel.deleteMany({});
+    // Clear legacy weekly-summary documents if any, since full daily records are seeded
+    if (clearHistorical) {
+      await this.historicalModel.deleteMany({});
+    }
 
     const ops: any[] = [];
-    for (const block of ALL_APR_OCT_2026) {
+    for (const block of blocks) {
       const ym = `${block.year}-${String(block.month).padStart(2, '0')}`;
       for (const dev of block.devotees) {
         const devoteeId = devoteeIdByName.get(dev.name);
@@ -107,7 +140,7 @@ export class SeedService {
                 $set: {
                   programs: { mangalaArti, japa, guruPuja, sbClass },
                   remarks: '',
-                  markedBy: 'seed-apr-oct-2026',
+                  markedBy,
                 },
               },
               upsert: true,
@@ -126,7 +159,7 @@ export class SeedService {
     }
 
     this.logger.log(
-      `Seeded Apr-Oct 2026: ${devoteesCreated} devotees created, ${ops.length} daily records processed.`,
+      `Seeded (${markedBy}): ${devoteesCreated} devotees created, ${ops.length} daily records processed.`,
     );
     return {
       devoteesTotal: CANONICAL_DEVOTEES.length,
