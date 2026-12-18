@@ -1,0 +1,16 @@
+{
+  "name": "brahmachari-attendance",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dynamic Brahmachari Morning Report & Daily Attendance System (NestJS + MongoDB + React)",
+  "scripts": {
+    "build:backend": "npm --prefix backend run build",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm run build:backend && npm run build:frontend",
+    "dev:backend": "npm --prefix backend run start:dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "start:prod": "npm --prefix backend run start:prod",
+    "seed": "npm --prefix backend run seed",
+    "test:backend": "npm --prefix backend test"
+  }
+}

@@ -1,0 +1,566 @@
+import { useMemo, useState } from 'react';
+import { ChartConfiguration } from 'chart.js';
+import { DashboardPayload } from '../types';
+import { ChartCanvas } from './ChartCanvas';
+
+interface DashboardViewProps {
+  data: DashboardPayload | null;
+  loading: boolean;
+  error: string | null;
+  fromMonth: string;
+  toMonth: string;
+  onChangeFromMonth: (val: string) => void;
+  onChangeToMonth: (val: string) => void;
+  onRefresh: () => void;
+  themeKey: string;
+}
+
+const PC = ['#d97706', '#0f766e', '#7c3aed', '#2563eb'];
+
+function avg(arr: (number | null | undefined)[]): number | null {
+  const valid = arr.filter((x): x is number => x != null && !Number.isNaN(x));
+  if (!valid.length) return null;
+  return valid.reduce((s, x) => s + x, 0) / valid.length;
+}
+
+function fmt(x: number | null | undefined): string {
+  return x == null ? '–' : `${Math.round(x)}%`;
+}
+
+function shortName(n: string): string {
+  return n
+    .replace(/^(HG|Bh\.)\s+/i, '')
+    .replace(/\s+(prabhu|parbhu|pr)$/i, '');
+}
+
+function cssVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+export function DashboardView({
+  data,
+  loading,
+  error,
+  fromMonth,
+  toMonth,
+  onChangeFromMonth,
+  onChangeToMonth,
+  onRefresh,
+  themeKey,
+}: DashboardViewProps) {
+  const [selectedDevId, setSelectedDevId] = useState<string>('');
+
+  const { activeList, missingList, allSorted, curDev } = useMemo(() => {
+    if (!data) {
+      return {
+        activeList: [],
+        missingList: [],
+        allSorted: [],
+        curDev: null,
+      };
+    }
+    const act = data.devs
+      .filter((d) => d.overallAvg != null)
+      .sort((a, b) => (b.overallAvg ?? 0) - (a.overallAvg ?? 0));
+    const miss = data.devs.filter((d) => d.overallAvg == null);
+    const combined = act.concat(miss);
+    const found =
+      combined.find((d) => d.id === selectedDevId) ?? combined[0] ?? null;
+    return {
+      activeList: act,
+      missingList: miss,
+      allSorted: combined,
+      curDev: found,
+    };
+  }, [data, selectedDevId]);
+
+  const weekGroupAvgs = useMemo(() => {
+    if (!data) return [];
+    return data.weeks.map((_, wIdx) =>
+      avg(activeList.map((d) => (d.v[wIdx] ? avg(d.v[wIdx]) : null))),
+    );
+  }, [data, activeList]);
+
+  const monthAvgForDev = (
+    dev: DashboardPayload['devs'][number],
+    mIdx: number,
+    pIdx?: number,
+  ): number | null => {
+    if (!data) return null;
+    const indices = data.weeks
+      .map((w, i) => (w.monthIndex === mIdx ? i : -1))
+      .filter((i) => i >= 0);
+    return avg(
+      indices.map((i) => {
+        const row = dev.v[i];
+        if (!row) return null;
+        return pIdx == null ? avg(row) : row[pIdx];
+      }),
+    );
+  };
+
+  const c1Config = useMemo<ChartConfiguration | null>(() => {
+    if (!data || !curDev || curDev.overallAvg == null || !data.weeks.length) {
+      return null;
+    }
+    const acc = cssVar('--acc') || '#c2410c';
+    const muted = cssVar('--muted') || '#6b645a';
+    return {
+      type: 'line',
+      data: {
+        labels: data.weeks.map((w) => w.label),
+        datasets: [
+          {
+            label: curDev.name,
+            data: data.weeks.map((_, i) =>
+              curDev.v[i] ? avg(curDev.v[i]) : null,
+            ),
+            borderColor: acc,
+            backgroundColor: acc,
+            tension: 0.25,
+            pointRadius: 2.5,
+            borderWidth: 2,
+          },
+          {
+            label: 'Group average',
+            data: weekGroupAvgs,
+            borderColor: muted,
+            borderDash: [5, 4],
+            pointRadius: 0,
+            borderWidth: 1.5,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            min: 0,
+            max: 100,
+            ticks: { callback: (v) => `${v}%` },
+          },
+          x: {
+            ticks: { maxTicksLimit: 8, maxRotation: 0 },
+          },
+        },
+        plugins: { legend: { labels: { boxWidth: 10 } } },
+      },
+    };
+  }, [data, curDev, weekGroupAvgs, themeKey]);
+
+  const c2Config = useMemo<ChartConfiguration | null>(() => {
+    if (!data || !curDev || curDev.overallAvg == null || !data.months.length) {
+      return null;
+    }
+    return {
+      type: 'bar',
+      data: {
+        labels: data.months.map((m) => m.shortLabel),
+        datasets: data.progs.map((prog, j) => ({
+          label: prog,
+          data: data.months.map((_, mIdx) => monthAvgForDev(curDev, mIdx, j)),
+          backgroundColor: PC[j],
+          borderRadius: 3,
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            min: 0,
+            max: 100,
+            ticks: { callback: (v) => `${v}%` },
+          },
+        },
+        plugins: { legend: { labels: { boxWidth: 10 } } },
+      },
+    };
+  }, [data, curDev, themeKey]);
+
+  const c4Config = useMemo<ChartConfiguration | null>(() => {
+    if (!data || !curDev || curDev.overallAvg == null || !data.months.length) {
+      return null;
+    }
+    return {
+      type: 'line',
+      data: {
+        labels: data.months.map((m) => m.shortLabel),
+        datasets: data.progs.map((prog, j) => ({
+          label: prog,
+          data: data.months.map((_, mIdx) => monthAvgForDev(curDev, mIdx, j)),
+          borderColor: PC[j],
+          backgroundColor: PC[j],
+          tension: 0.25,
+          pointRadius: 4,
+          borderWidth: 2,
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          y: {
+            min: 0,
+            max: 100,
+            ticks: { callback: (v) => `${v}%` },
+          },
+        },
+        plugins: { legend: { labels: { boxWidth: 10 } } },
+      },
+    };
+  }, [data, curDev, themeKey]);
+
+  const c3Config = useMemo<ChartConfiguration | null>(() => {
+    if (!data || !allSorted.length) return null;
+    const good = cssVar('--good') || '#16a34a';
+    const mid = cssVar('--mid') || '#d97706';
+    const low = cssVar('--low') || '#dc2626';
+    const text = cssVar('--text') || '#1f1b16';
+    const muted = cssVar('--muted') || '#6b645a';
+
+    const bandColor = (x: number | null) =>
+      x == null ? 'transparent' : x >= 90 ? good : x >= 75 ? mid : low;
+
+    return {
+      type: 'bar',
+      data: {
+        labels: allSorted.map((d) => shortName(d.name)),
+        datasets: [
+          {
+            data: allSorted.map((d) => d.overallAvg),
+            backgroundColor: allSorted.map((d) => bandColor(d.overallAvg)),
+            borderColor: allSorted.map((d) =>
+              curDev && d.id === curDev.id ? text : 'transparent',
+            ),
+            borderWidth: 2,
+            borderRadius: 3,
+          },
+        ],
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        scales: {
+          x: {
+            min: 0,
+            max: 100,
+            ticks: { callback: (v) => `${v}%` },
+          },
+          y: {
+            ticks: { autoSkip: false, font: { size: 11 } },
+          },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => fmt(ctx.parsed.x),
+            },
+          },
+        },
+        onClick: (_e, els) => {
+          if (els.length) {
+            const target = allSorted[els[0].index];
+            if (target) {
+              setSelectedDevId(target.id);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          }
+        },
+      },
+      plugins: [
+        {
+          id: 'missingLabelPlugin',
+          afterDatasetsDraw(chart) {
+            const x = chart.scales.x.getPixelForValue(0) + 6;
+            const ctx = chart.ctx;
+            ctx.save();
+            ctx.fillStyle = muted;
+            ctx.font = 'italic 11px system-ui, sans-serif';
+            ctx.textBaseline = 'middle';
+            allSorted.forEach((d, i) => {
+              if (d.overallAvg == null) {
+                ctx.fillText(
+                  'Missing data',
+                  x,
+                  chart.scales.y.getPixelForValue(i),
+                );
+              }
+            });
+            ctx.restore();
+          },
+        },
+      ],
+    };
+  }, [data, allSorted, curDev, themeKey]);
+
+  const exportCsv = () => {
+    if (!data) return;
+    const headers = [
+      'Rank',
+      'Serial',
+      'Name',
+      'Overall Avg (%)',
+      ...data.progs.map((p) => `${p} (%)`),
+      'Recorded Weeks',
+      'Daily Records',
+    ];
+    const lines = [headers.join(',')];
+    allSorted.forEach((d) => {
+      const rank =
+        d.overallAvg != null ? activeList.findIndex((a) => a.id === d.id) + 1 : '';
+      const row = [
+        rank,
+        d.serialNumber,
+        `"${d.name.replace(/"/g, '""')}"`,
+        d.overallAvg ?? '',
+        ...d.programAvgs.map((p) => p ?? ''),
+        d.recordedWeeksCount,
+        d.dailyDaysCount,
+      ];
+      lines.push(row.join(','));
+    });
+    const blob = new Blob([lines.join('\n')], {
+      type: 'text/csv;charset=utf-8;',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `brahmachari-attendance-summary-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (error) {
+    return (
+      <div className="error-box">
+        Could not load dashboard: {error}{' '}
+        <button className="btn btn-sm" onClick={onRefresh}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (loading && !data) {
+    return <div className="card">Loading live dashboard from MongoDB...</div>;
+  }
+
+  if (!data) return null;
+
+  const periodText = data.months.length
+    ? `${data.months[0].label} – ${data.months[data.months.length - 1].label}`
+    : 'No attendance recorded yet';
+
+  let individualKpis = null;
+  if (curDev) {
+    if (curDev.overallAvg == null) {
+      individualKpis = (
+        <div className="card kpi" style={{ gridColumn: '1 / -1' }}>
+          <b>Missing data</b>
+          <span>
+            No attendance has been recorded for {curDev.name} in the selected
+            period.
+          </span>
+        </div>
+      );
+    } else {
+      const rank = activeList.findIndex((d) => d.id === curDev.id) + 1;
+      const progPairs = data.progs
+        .map((p, idx) => ({ name: p, val: curDev.programAvgs[idx] }))
+        .filter((x) => x.val != null)
+        .sort((a, b) => (a.val ?? 0) - (b.val ?? 0));
+      const lowestProg = progPairs[0];
+
+      const latestMonthIdx = [...data.months.keys()]
+        .reverse()
+        .find((mIdx) => monthAvgForDev(curDev, mIdx) != null);
+
+      individualKpis = (
+        <>
+          <div className="card kpi">
+            <b>{fmt(curDev.overallAvg)}</b>
+            <span>Overall average</span>
+          </div>
+          <div className="card kpi">
+            <b>
+              #{rank} of {activeList.length}
+            </b>
+            <span>Rank</span>
+          </div>
+          <div className="card kpi">
+            <b>
+              {latestMonthIdx != null
+                ? fmt(monthAvgForDev(curDev, latestMonthIdx))
+                : '–'}
+            </b>
+            <span>
+              Latest month (
+              {latestMonthIdx != null
+                ? data.months[latestMonthIdx].shortLabel
+                : '–'}
+              )
+            </span>
+          </div>
+          <div className="card kpi">
+            <b>{lowestProg ? lowestProg.name : '–'}</b>
+            <span>
+              Lowest program ({lowestProg ? fmt(lowestProg.val) : '–'})
+            </span>
+          </div>
+        </>
+      );
+    }
+  }
+
+  return (
+    <div>
+      <div className="card toolbar">
+        <div className="toolbar-group">
+          <span className="note" style={{ margin: 0 }}>
+            Morning programs · {periodText} · {data.summary.totalDevotees}{' '}
+            devotees ({data.summary.trackedDevotees} tracked)
+            {data.summary.latestDateMarked
+              ? ` · Latest daily entry: ${data.summary.latestDateMarked}`
+              : ''}
+          </span>
+        </div>
+        <div className="toolbar-group">
+          <input
+            type="text"
+            placeholder="From YYYY-MM"
+            value={fromMonth}
+            onChange={(e) => onChangeFromMonth(e.target.value)}
+            style={{ width: 120 }}
+            aria-label="From month (YYYY-MM)"
+          />
+          <input
+            type="text"
+            placeholder="To YYYY-MM"
+            value={toMonth}
+            onChange={(e) => onChangeToMonth(e.target.value)}
+            style={{ width: 120 }}
+            aria-label="To month (YYYY-MM)"
+          />
+          <button className="btn btn-sm" onClick={onRefresh}>
+            Refresh
+          </button>
+          <button className="btn btn-sm" onClick={exportCsv}>
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <div className="grid kpis">
+        <div className="card kpi">
+          <b>{fmt(data.summary.groupAvg)}</b>
+          <span>Group average</span>
+        </div>
+        <div className="card kpi">
+          <b>{data.summary.trackedDevotees}</b>
+          <span>Devotees tracked (of {data.summary.totalDevotees})</span>
+        </div>
+        <div className="card kpi">
+          <b>{data.summary.above90Count}</b>
+          <span>At 90% or above</span>
+        </div>
+        <div className="card kpi">
+          <b>{data.summary.below75Count}</b>
+          <span>Below 75%</span>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginBottom: 12 }}>
+        <h2>Individual performance</h2>
+        <select
+          className="full-width"
+          value={curDev?.id ?? ''}
+          onChange={(e) => setSelectedDevId(e.target.value)}
+          aria-label="Choose devotee"
+        >
+          {allSorted.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} (
+              {d.overallAvg == null ? 'missing data' : fmt(d.overallAvg)})
+            </option>
+          ))}
+        </select>
+        <div className="grid kpis" style={{ margin: '12px 0 0' }}>
+          {individualKpis}
+        </div>
+      </div>
+
+      {curDev && curDev.overallAvg != null && data.weeks.length > 0 && (
+        <>
+          <div className="grid two" style={{ marginBottom: 12 }}>
+            <div className="card">
+              <h2>Weekly attendance vs group average</h2>
+              <div className="cw">
+                <ChartCanvas config={c1Config} themeKey={themeKey} />
+              </div>
+            </div>
+            <div className="card">
+              <h2>Monthly average by program</h2>
+              <div className="cw">
+                <ChartCanvas config={c2Config} themeKey={themeKey} />
+              </div>
+            </div>
+          </div>
+
+          <div className="card" style={{ marginBottom: 12 }}>
+            <h2>Program-wise monthly trend</h2>
+            <div className="cw">
+              <ChartCanvas config={c4Config} themeKey={themeKey} />
+            </div>
+            <p className="note">
+              Scoring weightage: Present (P) = 100%, Late (L) = 50%, Absent (A)
+              = 0%. Unmarked days/programs are left out, not counted as zero.
+            </p>
+          </div>
+        </>
+      )}
+
+      <div className="card">
+        <h2>All devotees: overall average</h2>
+        <div className="lg">
+          <span>
+            <i style={{ background: 'var(--good)' }} />
+            90% and above
+          </span>
+          <span>
+            <i style={{ background: 'var(--mid)' }} />
+            75–89%
+          </span>
+          <span>
+            <i style={{ background: 'var(--low)' }} />
+            Below 75%
+          </span>
+        </div>
+        <div className="lb">
+          <div
+            style={{
+              position: 'relative',
+              height: `${Math.max(180, allSorted.length * 24 + 30)}px`,
+            }}
+          >
+            <ChartCanvas config={c3Config} themeKey={themeKey} />
+          </div>
+        </div>
+        {missingList.length > 0 && (
+          <p className="note">
+            <b>Not charted, reason: missing data</b>:{' '}
+            {missingList.map((d) => shortName(d.name)).join(', ')}.
+          </p>
+        )}
+        <p className="note">
+          Tap any bar to focus that devotee above. Daily attendance entries
+          marked in the &ldquo;Mark Daily Attendance&rdquo; tab automatically
+          aggregate into weekly and monthly averages here.
+        </p>
+      </div>
+    </div>
+  );
+}
