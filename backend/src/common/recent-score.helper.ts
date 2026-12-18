@@ -15,24 +15,50 @@ export function shiftDateStr(dateStr: string, deltaDays: number): string {
 
 export async function fetchRecentMonthWindow(
   dailyModel: Model<DailyAttendanceDocument>,
+  anchorDate?: string,
 ) {
-  const latest = await dailyModel
-    .findOne()
-    .sort({ date: -1 })
-    .select('date')
-    .lean();
+  let windowEnd = anchorDate;
 
-  if (!latest?.date) {
-    return { windowStart: null, windowEnd: null, records: [] as RecentAttendanceLite[] };
+  if (!windowEnd) {
+    const latest = await dailyModel
+      .findOne()
+      .sort({ date: -1 })
+      .select('date')
+      .lean();
+    windowEnd = latest?.date;
   }
 
-  const windowStart = shiftDateStr(latest.date, -29);
-  const records = await dailyModel
-    .find({ date: { $gte: windowStart, $lte: latest.date } })
+  if (!windowEnd) {
+    return {
+      windowStart: null,
+      windowEnd: null,
+      records: [] as RecentAttendanceLite[],
+    };
+  }
+
+  let windowStart = shiftDateStr(windowEnd, -29);
+  let records = await dailyModel
+    .find({ date: { $gte: windowStart, $lte: windowEnd } })
     .select('devoteeId date programs')
     .lean();
 
-  return { windowStart, windowEnd: latest.date, records };
+  if (records.length === 0 && anchorDate) {
+    const latestBefore = await dailyModel
+      .findOne({ date: { $lte: anchorDate } })
+      .sort({ date: -1 })
+      .select('date')
+      .lean();
+    if (latestBefore?.date) {
+      windowEnd = latestBefore.date;
+      windowStart = shiftDateStr(windowEnd, -29);
+      records = await dailyModel
+        .find({ date: { $gte: windowStart, $lte: windowEnd } })
+        .select('devoteeId date programs')
+        .lean();
+    }
+  }
+
+  return { windowStart, windowEnd, records };
 }
 
 export function sortDevoteesByRecentScore<

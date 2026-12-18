@@ -46,7 +46,7 @@ export class AttendanceService {
     const [devotees, records, recentWindow] = await Promise.all([
       this.devoteeModel.find(devFilter).sort({ name: 1 }).lean(),
       this.dailyModel.find({ date }).lean(),
-      fetchRecentMonthWindow(this.dailyModel),
+      fetchRecentMonthWindow(this.dailyModel, date),
     ]);
 
     const sortedDevotees = sortDevoteesByRecentScore(
