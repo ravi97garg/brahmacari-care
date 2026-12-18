@@ -13,7 +13,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { OptionalJwtAuthGuard } from '../auth/optional-jwt.guard';
-import { SaveDailyAttendanceDto } from './attendance.dto';
+import { SaveDailyAttendanceDto, SaveMonthlyDevoteeDto } from './attendance.dto';
 import { AttendanceService } from './attendance.service';
 
 @Controller('attendance')
@@ -50,6 +50,28 @@ export class AttendanceController {
   @UseGuards(OptionalJwtAuthGuard)
   saveDailyAttendance(@Body() dto: SaveDailyAttendanceDto, @Req() req: any) {
     return this.attendanceService.saveDailyAttendance(
+      dto,
+      req.user?.username ?? 'admin',
+    );
+  }
+
+  @Get('monthly-devotee')
+  @UseGuards(OptionalJwtAuthGuard)
+  getMonthlyDevoteeSheet(
+    @Query('devoteeId') devoteeId: string,
+    @Query('month') month?: string,
+  ) {
+    const targetMonth = month || new Date().toISOString().slice(0, 7);
+    return this.attendanceService.getMonthlyDevoteeSheet(devoteeId, targetMonth);
+  }
+
+  @Put('monthly-devotee')
+  @UseGuards(OptionalJwtAuthGuard)
+  saveMonthlyDevoteeAttendance(
+    @Body() dto: SaveMonthlyDevoteeDto,
+    @Req() req: any,
+  ) {
+    return this.attendanceService.saveMonthlyDevoteeAttendance(
       dto,
       req.user?.username ?? 'admin',
     );

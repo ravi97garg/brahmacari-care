@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useMemo, useState } from 'react';
 import { api } from '../api';
 import { Devotee } from '../types';
 
@@ -18,8 +18,15 @@ export function DevoteesView({
   const [name, setName] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
   const [notes, setNotes] = useState('');
+  const [search, setSearch] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const filteredDevotees = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return devotees;
+    return devotees.filter((d) => d.name.toLowerCase().includes(q));
+  }, [devotees, search]);
 
   const handleAdd = async (e: FormEvent) => {
     e.preventDefault();
@@ -118,7 +125,20 @@ export function DevoteesView({
       </div>
 
       <div className="card">
-        <h2>Devotee Roster ({devotees.length})</h2>
+        <div className="toolbar" style={{ marginBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>
+            Devotee Roster ({filteredDevotees.length}
+            {search.trim() ? ` of ${devotees.length}` : ''})
+          </h2>
+          <input
+            type="text"
+            placeholder="Search devotee name..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search devotee name"
+            style={{ minWidth: 210 }}
+          />
+        </div>
         <p className="note" style={{ marginTop: 0 }}>
           Active devotees appear on the Daily Roll Call by default. Inactive
           devotees remain preserved in historical dashboard reports.
@@ -135,7 +155,7 @@ export function DevoteesView({
               </tr>
             </thead>
             <tbody>
-              {devotees.map((d) => (
+              {filteredDevotees.map((d) => (
                 <tr key={d._id}>
                   <td>{d.serialNumber}</td>
                   <td>

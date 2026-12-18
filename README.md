@@ -12,7 +12,7 @@ Daily attendance is marked per devotee across 4 morning programs (`Mangala Arti`
 Daily entries automatically roll up into calendar weeks (`Mon–Sun` per month) and monthly averages on the Dashboard. Historical attendance (April–November 2026) is stored in MongoDB, and new months can be marked directly on the website or imported in bulk via **Bulk Excel Upload**.
 
 - **Public access**: The Morning Report **Dashboard** tab is open without signing in.
-- **Protected access**: **Mark Daily Attendance**, **Bulk Excel Upload**, **Daily Log**, and **Devotees** management require Admin sign-in when `AUTH_REQUIRED=true`.
+- **Protected access**: **Mark Daily Attendance**, **Person-wise Monthly**, **Bulk Excel Upload**, **Daily Log**, and **Devotees** management require Admin sign-in when `AUTH_REQUIRED=true`.
 
 ---
 
@@ -65,6 +65,8 @@ npm run start:prod
 - `GET /api/attendance/dashboard` — Dynamic weekly, monthly, program, and overall metrics
 - `GET /api/attendance/daily?date=YYYY-MM-DD` — Daily roll-call sheet for a date
 - `PUT /api/attendance/daily` — Bulk save daily `P` / `L` / `A` entries (protected when `AUTH_REQUIRED=true`)
+- `GET /api/attendance/monthly-devotee?devoteeId=...&month=YYYY-MM` — Full-month sheet for a single devotee (protected when `AUTH_REQUIRED=true`)
+- `PUT /api/attendance/monthly-devotee` — Bulk save a whole month's attendance for one devotee (protected when `AUTH_REQUIRED=true`)
 - `POST /api/attendance/import-excel` — Preview (`dryRun=true`) or bulk import a monthly Excel sheet (protected when `AUTH_REQUIRED=true`)
 - `GET /api/attendance/daily/dates?month=YYYY-MM` — List dates with saved attendance
 - `GET /api/attendance/daily/range?from=...&to=...&devoteeId=...` — Query daily attendance log

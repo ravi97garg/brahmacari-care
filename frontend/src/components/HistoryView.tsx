@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../api';
 import { DailyRangeRecord, Devotee } from '../types';
 
@@ -16,6 +16,7 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
   const [from, setFrom] = useState(thirtyDaysAgo);
   const [to, setTo] = useState(today);
   const [devoteeId, setDevoteeId] = useState('');
+  const [nameSearch, setNameSearch] = useState('');
   const [records, setRecords] = useState<DailyRangeRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +41,12 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
   useEffect(() => {
     fetchHistory();
   }, [from, to, devoteeId]);
+
+  const filteredRecords = useMemo(() => {
+    const q = nameSearch.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter((r) => r.devoteeName.toLowerCase().includes(q));
+  }, [records, nameSearch]);
 
   const statusBadge = (val: string | null | undefined) => {
     if (!val) return <span className="badge badge-muted">–</span>;
@@ -66,6 +73,13 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
             onChange={(e) => setTo(e.target.value)}
             aria-label="To date"
           />
+          <input
+            type="text"
+            placeholder="Search devotee name..."
+            value={nameSearch}
+            onChange={(e) => setNameSearch(e.target.value)}
+            aria-label="Search devotee name"
+          />
           <select
             value={devoteeId}
             onChange={(e) => setDevoteeId(e.target.value)}
@@ -88,7 +102,7 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
 
       {loading ? (
         <p className="note">Loading records...</p>
-      ) : records.length === 0 ? (
+      ) : filteredRecords.length === 0 ? (
         <p className="note">
           No daily attendance entries found for this filter. Go to &ldquo;Mark
           Daily Attendance&rdquo; to record attendance.
@@ -110,7 +124,7 @@ export function HistoryView({ devotees, onEditDate }: HistoryViewProps) {
               </tr>
             </thead>
             <tbody>
-              {records.map((rec) => (
+              {filteredRecords.map((rec) => (
                 <tr key={rec.id}>
                   <td>{rec.date}</td>
                   <td>{rec.devoteeName}</td>

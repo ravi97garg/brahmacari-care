@@ -5,6 +5,7 @@ import {
   DashboardPayload,
   Devotee,
   ExcelImportResult,
+  MonthlyDevoteeSheetResponse,
   ProgramStatuses,
 } from './types';
 
@@ -180,4 +181,23 @@ export const api = {
       body: form,
     });
   },
+
+  getMonthlyDevoteeSheet: (devoteeId: string, month: string) =>
+    request<MonthlyDevoteeSheetResponse>(
+      `/attendance/monthly-devotee?devoteeId=${encodeURIComponent(devoteeId)}&month=${encodeURIComponent(month)}`,
+    ),
+
+  saveMonthlyDevoteeAttendance: (
+    devoteeId: string,
+    month: string,
+    entries: {
+      date: string;
+      programs: ProgramStatuses;
+      remarks?: string;
+    }[],
+  ) =>
+    request<MonthlyDevoteeSheetResponse>('/attendance/monthly-devotee', {
+      method: 'PUT',
+      body: JSON.stringify({ devoteeId, month, entries }),
+    }),
 };

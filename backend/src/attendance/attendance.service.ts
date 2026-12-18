@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -14,7 +14,12 @@ import {
   HistoricalWeek,
   HistoricalWeekDocument,
 } from '../schemas/historical-week.schema';
-import { SaveDailyAttendanceDto } from './attendance.dto';
+import {
+  MONTH_REGEX,
+  ProgramStatusesDto,
+  SaveDailyAttendanceDto,
+  SaveMonthlyDevoteeDto,
+} from './attendance.dto';
 import { averageNumbers, buildDashboardPayload } from './dashboard.helper';
 import {
   normalizeName,
@@ -99,50 +104,174 @@ export class AttendanceService {
     };
   }
 
-  async saveDailyAttendance(dto: SaveDailyAttendanceDto, username = 'admin') {
-    const ops: any[] = [];
-
-    for (const entry of dto.entries) {
-      const devObjId = new Types.ObjectId(entry.devoteeId);
+  private buildAttendanceBulkOps(
+    items: {
+      date: string;
+      devoteeId: Types.ObjectId;
+      programs?: ProgramStatusesDto;
+      remarks?: string;
+    }[],
+    username: string,
+  ) {
+    return items.map((item) => {
       const programs = {
-        mangalaArti: entry.programs?.mangalaArti ?? null,
-        japa: entry.programs?.japa ?? null,
-        guruPuja: entry.programs?.guruPuja ?? null,
-        sbClass: entry.programs?.sbClass ?? null,
+        mangalaArti: item.programs?.mangalaArti ?? null,
+        japa: item.programs?.japa ?? null,
+        guruPuja: item.programs?.guruPuja ?? null,
+        sbClass: item.programs?.sbClass ?? null,
       };
-      const remarks = entry.remarks?.trim() ?? '';
-
+      const remarks = item.remarks?.trim() ?? '';
       const allEmpty =
         PROGRAM_KEYS.every((k) => programs[k] === null) && remarks === '';
 
       if (allEmpty) {
-        ops.push({
+        return {
           deleteOne: {
-            filter: { date: dto.date, devoteeId: devObjId },
+            filter: { date: item.date, devoteeId: item.devoteeId },
           },
-        });
-      } else {
-        ops.push({
-          updateOne: {
-            filter: { date: dto.date, devoteeId: devObjId },
-            update: {
-              $set: {
-                programs,
-                remarks,
-                markedBy: username,
-              },
-            },
-            upsert: true,
-          },
-        });
+        };
       }
-    }
+
+      return {
+        updateOne: {
+          filter: { date: item.date, devoteeId: item.devoteeId },
+          update: {
+            $set: {
+              programs,
+              remarks,
+              markedBy: username,
+            },
+          },
+          upsert: true,
+        },
+      };
+    });
+  }
+
+  async saveDailyAttendance(dto: SaveDailyAttendanceDto, username = 'admin') {
+    const ops = this.buildAttendanceBulkOps(
+      dto.entries.map((entry) => ({
+        date: dto.date,
+        devoteeId: new Types.ObjectId(entry.devoteeId),
+        programs: entry.programs,
+        remarks: entry.remarks,
+      })),
+      username,
+    );
 
     if (ops.length > 0) {
       await this.dailyModel.bulkWrite(ops);
     }
 
     return this.getDailySheet(dto.date);
+  }
+
+  async getMonthlyDevoteeSheet(devoteeId: string, month: string) {
+    if (!devoteeId || !Types.ObjectId.isValid(devoteeId)) {
+      throw new BadRequestException('Valid devoteeId is required');
+    }
+    if (!month || !MONTH_REGEX.test(month)) {
+      throw new BadRequestException('month must be in YYYY-MM format');
+    }
+
+    const devObjId = new Types.ObjectId(devoteeId);
+    const [devotee, records] = await Promise.all([
+      this.devoteeModel.findById(devObjId).lean(),
+      this.dailyModel
+        .find({ devoteeId: devObjId, date: { $regex: `^${month}-` } })
+        .lean(),
+    ]);
+
+    if (!devotee) {
+      throw new NotFoundException('Devotee not found');
+    }
+
+    const [year, mon] = month.split('-').map(Number);
+    const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+    const recordByDate = new Map(records.map((r) => [r.date, r]));
+    const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    const rows = Array.from({ length: daysInMonth }, (_, i) => {
+      const day = i + 1;
+      const date = `${month}-${String(day).padStart(2, '0')}`;
+      const weekday = weekdays[new Date(Date.UTC(year, mon - 1, day)).getUTCDay()];
+      const rec = recordByDate.get(date);
+      const programs = {
+        mangalaArti: rec?.programs?.mangalaArti ?? null,
+        japa: rec?.programs?.japa ?? null,
+        guruPuja: rec?.programs?.guruPuja ?? null,
+        sbClass: rec?.programs?.sbClass ?? null,
+      };
+      const dayScores = PROGRAM_KEYS.map((k) => statusToScore(programs[k]));
+      return {
+        day,
+        date,
+        weekday,
+        programs,
+        dayScore: averageNumbers(dayScores),
+        remarks: rec?.remarks ?? '',
+        markedBy: rec?.markedBy ?? '',
+      };
+    });
+
+    const programAvgs = PROGRAM_KEYS.map((k) =>
+      averageNumbers(rows.map((r) => statusToScore(r.programs[k]))),
+    );
+    const markedDaysCount = rows.filter(
+      (r) => PROGRAM_KEYS.some((k) => r.programs[k] !== null) || r.remarks !== '',
+    ).length;
+
+    return {
+      devotee: {
+        id: String(devotee._id),
+        name: devotee.name,
+        serialNumber: devotee.serialNumber,
+        isActive: devotee.isActive,
+      },
+      month,
+      daysInMonth,
+      rows,
+      summary: {
+        markedDaysCount,
+        programAvgs,
+        overallAvg: averageNumbers(programAvgs),
+      },
+    };
+  }
+
+  async saveMonthlyDevoteeAttendance(
+    dto: SaveMonthlyDevoteeDto,
+    username = 'admin',
+  ) {
+    const devObjId = new Types.ObjectId(dto.devoteeId);
+    const exists = await this.devoteeModel.exists({ _id: devObjId });
+    if (!exists) {
+      throw new NotFoundException('Devotee not found');
+    }
+
+    for (const entry of dto.entries) {
+      if (!entry.date.startsWith(`${dto.month}-`)) {
+        throw new BadRequestException(
+          `Entry date ${entry.date} does not belong to ${dto.month}`,
+        );
+      }
+    }
+
+    const ops = this.buildAttendanceBulkOps(
+      dto.entries.map((entry) => ({
+        date: entry.date,
+        devoteeId: devObjId,
+        programs: entry.programs,
+        remarks: entry.remarks,
+      })),
+      username,
+    );
+
+    if (ops.length > 0) {
+      await this.dailyModel.bulkWrite(ops);
+    }
+
+    return this.getMonthlyDevoteeSheet(dto.devoteeId, dto.month);
   }
 
   async getDailyRange(params: {

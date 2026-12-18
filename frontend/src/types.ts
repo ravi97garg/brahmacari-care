@@ -99,6 +99,33 @@ export interface AuthStatus {
   username?: string;
 }
 
+export interface MonthlyDevoteeDayRow {
+  day: number;
+  date: string;
+  weekday: string;
+  programs: ProgramStatuses;
+  dayScore: number | null;
+  remarks: string;
+  markedBy: string;
+}
+
+export interface MonthlyDevoteeSheetResponse {
+  devotee: {
+    id: string;
+    name: string;
+    serialNumber: number;
+    isActive: boolean;
+  };
+  month: string;
+  daysInMonth: number;
+  rows: MonthlyDevoteeDayRow[];
+  summary: {
+    markedDaysCount: number;
+    programAvgs: (number | null)[];
+    overallAvg: number | null;
+  };
+}
+
 export interface ExcelImportDevoteePreview {
   serialNumber: number | null;
   name: string;

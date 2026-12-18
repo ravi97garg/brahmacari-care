@@ -49,30 +49,39 @@ export function DashboardView({
   themeKey,
 }: DashboardViewProps) {
   const [selectedDevId, setSelectedDevId] = useState<string>('');
+  const [devSearch, setDevSearch] = useState('');
 
-  const { activeList, missingList, allSorted, curDev } = useMemo(() => {
-    if (!data) {
+  const { activeList, missingList, allSorted, filteredDevs, curDev } =
+    useMemo(() => {
+      if (!data) {
+        return {
+          activeList: [],
+          missingList: [],
+          allSorted: [],
+          filteredDevs: [],
+          curDev: null,
+        };
+      }
+      const act = data.devs
+        .filter((d) => d.overallAvg != null)
+        .sort((a, b) => (b.overallAvg ?? 0) - (a.overallAvg ?? 0));
+      const miss = data.devs.filter((d) => d.overallAvg == null);
+      const combined = act.concat(miss);
+      const q = devSearch.trim().toLowerCase();
+      const filtered = q
+        ? combined.filter((d) => d.name.toLowerCase().includes(q))
+        : combined;
+      const pool = filtered.length ? filtered : combined;
+      const found =
+        pool.find((d) => d.id === selectedDevId) ?? pool[0] ?? null;
       return {
-        activeList: [],
-        missingList: [],
-        allSorted: [],
-        curDev: null,
+        activeList: act,
+        missingList: miss,
+        allSorted: combined,
+        filteredDevs: filtered,
+        curDev: found,
       };
-    }
-    const act = data.devs
-      .filter((d) => d.overallAvg != null)
-      .sort((a, b) => (b.overallAvg ?? 0) - (a.overallAvg ?? 0));
-    const miss = data.devs.filter((d) => d.overallAvg == null);
-    const combined = act.concat(miss);
-    const found =
-      combined.find((d) => d.id === selectedDevId) ?? combined[0] ?? null;
-    return {
-      activeList: act,
-      missingList: miss,
-      allSorted: combined,
-      curDev: found,
-    };
-  }, [data, selectedDevId]);
+    }, [data, selectedDevId, devSearch]);
 
   const weekGroupAvgs = useMemo(() => {
     if (!data) return [];
@@ -474,19 +483,35 @@ export function DashboardView({
       </div>
 
       <div className="card" style={{ marginBottom: 12 }}>
-        <h2>Individual performance</h2>
+        <div className="toolbar" style={{ marginBottom: 8 }}>
+          <h2 style={{ margin: 0 }}>Individual performance</h2>
+          <input
+            type="text"
+            placeholder="Search devotee name..."
+            value={devSearch}
+            onChange={(e) => setDevSearch(e.target.value)}
+            aria-label="Search devotee name"
+            style={{ minWidth: 210 }}
+          />
+        </div>
         <select
           className="full-width"
           value={curDev?.id ?? ''}
           onChange={(e) => setSelectedDevId(e.target.value)}
           aria-label="Choose devotee"
         >
-          {allSorted.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name} (
-              {d.overallAvg == null ? 'missing data' : fmt(d.overallAvg)})
+          {filteredDevs.length === 0 ? (
+            <option value="">
+              No devotees match &ldquo;{devSearch}&rdquo;
             </option>
-          ))}
+          ) : (
+            filteredDevs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name} (
+                {d.overallAvg == null ? 'missing data' : fmt(d.overallAvg)})
+              </option>
+            ))
+          )}
         </select>
         <div className="grid kpis" style={{ margin: '12px 0 0' }}>
           {individualKpis}

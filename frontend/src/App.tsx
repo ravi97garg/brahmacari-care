@@ -6,9 +6,10 @@ import { DashboardView } from './components/DashboardView';
 import { DevoteesView } from './components/DevoteesView';
 import { HistoryView } from './components/HistoryView';
 import { LoginModal, SignInForm } from './components/LoginModal';
+import { PersonMonthlyView } from './components/PersonMonthlyView';
 import { AuthStatus, DashboardPayload, Devotee } from './types';
 
-type Tab = 'dashboard' | 'mark' | 'upload' | 'history' | 'devotees';
+type Tab = 'dashboard' | 'mark' | 'person-month' | 'upload' | 'history' | 'devotees';
 type ThemeMode = 'system' | 'light' | 'dark';
 
 export function App() {
@@ -159,6 +160,12 @@ export function App() {
           Mark Daily Attendance
         </button>
         <button
+          className={tab === 'person-month' ? 'active' : ''}
+          onClick={() => setTab('person-month')}
+        >
+          Person-wise Monthly
+        </button>
+        <button
           className={tab === 'upload' ? 'active' : ''}
           onClick={() => setTab('upload')}
         >
@@ -208,6 +215,15 @@ export function App() {
         <DailyAttendanceView
           selectedDate={selectedDate}
           onChangeDate={setSelectedDate}
+          onSaved={loadDashboard}
+          onRequireLogin={() => setShowLogin(true)}
+          notify={notify}
+        />
+      )}
+
+      {tab === 'person-month' && !needsSignIn && (
+        <PersonMonthlyView
+          devotees={devotees}
           onSaved={loadDashboard}
           onRequireLogin={() => setShowLogin(true)}
           notify={notify}
